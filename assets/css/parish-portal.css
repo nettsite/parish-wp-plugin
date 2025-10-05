@@ -371,6 +371,55 @@
     box-shadow: 0 0 0 2px rgba(0, 124, 186, 0.1);
 }
 
+/* Password wrapper and toggle button */
+.parish-portal-password-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.parish-portal-password-wrapper input {
+    padding-right: 45px;
+}
+
+.parish-portal-password-toggle {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background: transparent;
+    border: none;
+    padding: 0 12px;
+    cursor: pointer;
+    color: #666;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.3s ease;
+    border-radius: 0 4px 4px 0;
+}
+
+.parish-portal-password-toggle:hover {
+    color: #007cba;
+    background: rgba(0, 124, 186, 0.05);
+}
+
+.parish-portal-password-toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.parish-portal-password-toggle:disabled:hover {
+    color: #666;
+    background: transparent;
+}
+
+.parish-portal-password-toggle .dashicons {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+}
+
 .parish-portal-actions {
     margin-top: 25px;
     text-align: center;
@@ -667,6 +716,26 @@
     padding: 0;
 }
 
+/* Remember me checkbox field */
+.parish-portal-checkbox-field {
+    margin-bottom: 15px;
+}
+
+.parish-portal-checkbox-field .parish-portal-checkbox-label {
+    font-weight: normal;
+    color: #666;
+    font-size: 14px;
+    margin-bottom: 0;
+}
+
+.parish-portal-checkbox-field input[type="checkbox"] {
+    margin-right: 8px;
+    width: 16px;
+    height: 16px;
+    accent-color: #007cba;
+    cursor: pointer;
+}
+
 /* Certificate Upload Styles */
 .certificate-upload-section {
     margin-top: 15px;
@@ -820,5 +889,20 @@
     .parish-portal-form-section {
         margin-bottom: 20px;
         padding-bottom: 15px;
+    }
+    
+    /* Password toggle responsiveness */
+    .parish-portal-password-toggle {
+        padding: 0 10px;
+    }
+    
+    .parish-portal-password-toggle .dashicons {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+    }
+    
+    .parish-portal-password-wrapper input {
+        padding-right: 40px;
     }
 }

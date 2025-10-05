@@ -592,6 +592,28 @@ class Parish_Portal {
                         }
                     });
                 }
+                
+                // Add fallback password toggle functionality
+                var toggleBtns = document.querySelectorAll('.parish-portal-password-toggle');
+                toggleBtns.forEach(function(btn) {
+                    btn.addEventListener('click', function(e) {
+                        if (!window.Alpine || !window.parishPortalComponent) {
+                            var wrapper = this.closest('.parish-portal-password-wrapper');
+                            var input = wrapper.querySelector('input');
+                            var icon = this.querySelector('.dashicons');
+                            
+                            if (input.type === 'password') {
+                                input.type = 'text';
+                                icon.className = 'dashicons dashicons-visibility';
+                                this.title = 'Hide password';
+                            } else {
+                                input.type = 'password';
+                                icon.className = 'dashicons dashicons-hidden';
+                                this.title = 'Show password';
+                            }
+                        }
+                    });
+                });
             }, 500);
         });
         </script>
@@ -617,11 +639,29 @@ class Parish_Portal {
             </div>
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-login-password"><?php _e('Password', 'parish-portal'); ?></label>
-                <input type="password" 
-                       id="<?php echo esc_attr($unique_id); ?>-login-password" 
-                       x-model="forms.login.password" 
-                       required 
-                       :disabled="loading">
+                <div class="parish-portal-password-wrapper">
+                    <input :type="getPasswordFieldType('loginPassword')" 
+                           id="<?php echo esc_attr($unique_id); ?>-login-password" 
+                           x-model="forms.login.password" 
+                           required 
+                           :disabled="loading">
+                    <button type="button" 
+                            class="parish-portal-password-toggle" 
+                            @click="togglePasswordVisibility('loginPassword')"
+                            :disabled="loading"
+                            :title="passwordVisibility.loginPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
+                        <span class="dashicons" :class="getPasswordToggleIcon('loginPassword')"></span>
+                    </button>
+                </div>
+            </div>
+            <div class="parish-portal-field parish-portal-checkbox-field">
+                <label class="parish-portal-checkbox-label">
+                    <input type="checkbox" 
+                           id="<?php echo esc_attr($unique_id); ?>-login-remember" 
+                           x-model="forms.login.rememberMe" 
+                           :disabled="loading">
+                    <?php _e('Remember me for 30 days', 'parish-portal'); ?>
+                </label>
             </div>
             <div class="parish-portal-actions">
                 <button type="submit" 
@@ -644,43 +684,16 @@ class Parish_Portal {
     private function render_register_form($unique_id) {
         ?>
         <form class="parish-portal-form" @submit.prevent="submitRegister()">
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-register-household-name"><?php _e('Household Name', 'parish-portal'); ?></label>
-                <input type="text" 
-                       id="<?php echo esc_attr($unique_id); ?>-register-household-name" 
-                       x-model="forms.register.household_name" 
-                       required 
-                       :disabled="loading">
-            </div>
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-register-email"><?php _e('Email Address', 'parish-portal'); ?></label>
-                <input type="email" 
-                       id="<?php echo esc_attr($unique_id); ?>-register-email" 
-                       x-model="forms.register.email" 
-                       required 
-                       :disabled="loading">
-            </div>
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-register-password"><?php _e('Password', 'parish-portal'); ?></label>
-                <input type="password" 
-                       id="<?php echo esc_attr($unique_id); ?>-register-password" 
-                       x-model="forms.register.password" 
-                       required 
-                       :disabled="loading">
-            </div>
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-register-confirm-password"><?php _e('Confirm Password', 'parish-portal'); ?></label>
-                <input type="password" 
-                       id="<?php echo esc_attr($unique_id); ?>-register-confirm-password" 
-                       x-model="forms.register.confirm_password" 
-                       required 
-                       :disabled="loading">
-            </div>
+            <?php 
+            // Use reusable member form with household fields and authentication
+            $this->render_member_form($unique_id, 'register', 'forms.register', true, true); 
+            ?>
+            
             <div class="parish-portal-actions">
                 <button type="submit" 
                         class="parish-portal-submit" 
                         :disabled="loading">
-                    <span x-show="!loading"><?php _e('Create Account', 'parish-portal'); ?></span>
+                    <span x-show="!loading"><?php _e('Register Household & Member', 'parish-portal'); ?></span>
                     <span x-show="loading" class="parish-portal-spinner"></span>
                     <span x-show="loading"><?php _e('Creating Account...', 'parish-portal'); ?></span>
                 </button>
@@ -688,7 +701,428 @@ class Parish_Portal {
         </form>
         <?php
     }
-
+    
+    /**
+     * Render reusable member form (used for both registration and member add/edit)
+     *
+     * @param string $unique_id Unique container ID
+     * @param string $form_type Type of form: 'register', 'add', or 'edit'
+     * @param string $form_model The Alpine.js model to bind to (e.g., 'forms.register' or 'memberForm')
+     * @param bool $include_household Whether to include household fields
+     * @param bool $include_auth Whether to include authentication fields
+     */
+    private function render_member_form($unique_id, $form_type = 'register', $form_model = 'forms.register', $include_household = true, $include_auth = true) {
+        $is_registration = ($form_type === 'register');
+        ?>
+        
+        <?php if ($include_household): ?>
+        <!-- Household Information Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Household Information', 'parish-portal'); ?></h5>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-household-name">
+                    <?php _e('Household Name', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
+                <input type="text" 
+                       id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-household-name" 
+                       x-model="<?php echo $form_model; ?>.household_name" 
+                       required 
+                       :disabled="loading"
+                       placeholder="<?php _e('e.g., The Smith Family', 'parish-portal'); ?>">
+            </div>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-address"><?php _e('Address', 'parish-portal'); ?></label>
+                <textarea id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-address" 
+                          x-model="<?php echo $form_model; ?>.address" 
+                          :disabled="loading"
+                          rows="3"
+                          placeholder="<?php _e('Full address including street, city, postal code', 'parish-portal'); ?>"></textarea>
+            </div>
+        </div>
+        <?php endif; ?>
+        
+        <!-- Personal Information Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Personal Information', 'parish-portal'); ?></h5>
+            
+            <div class="parish-portal-field-row">
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-name">
+                        <?php _e('First Name', 'parish-portal'); ?> <span class="required">*</span>
+                    </label>
+                    <input type="text" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-name" 
+                           x-model="<?php echo $form_model; ?>.first_name" 
+                           required 
+                           :disabled="loading">
+                </div>
+                
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-last-name">
+                        <?php _e('Last Name', 'parish-portal'); ?> <span class="required">*</span>
+                    </label>
+                    <input type="text" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-last-name" 
+                           x-model="<?php echo $form_model; ?>.last_name" 
+                           required 
+                           :disabled="loading">
+                </div>
+            </div>
+            
+            <div class="parish-portal-field-row">
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-dob"><?php _e('Date of Birth', 'parish-portal'); ?></label>
+                    <input type="date" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-dob" 
+                           x-model="<?php echo $form_model; ?>.date_of_birth" 
+                           :disabled="loading">
+                </div>
+                
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-id-number"><?php _e('ID Number', 'parish-portal'); ?></label>
+                    <input type="text" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-id-number" 
+                           x-model="<?php echo $form_model; ?>.id_number" 
+                           :disabled="loading">
+                </div>
+            </div>
+        </div>
+        
+        <!-- Contact Information Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Contact Information', 'parish-portal'); ?></h5>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-email">
+                    <?php _e('Email Address', 'parish-portal'); ?>
+                </label>
+                <input type="email" 
+                       id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-email" 
+                       x-model="<?php echo $form_model; ?>.email" 
+                       :disabled="loading">
+                <?php if ($include_household): ?>
+                <p class="description"><?php _e('This will be used for both household and member contact', 'parish-portal'); ?></p>
+                <?php endif; ?>
+            </div>
+            
+            <div class="parish-portal-field-row">
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-phone"><?php _e('Phone Number', 'parish-portal'); ?></label>
+                    <input type="tel" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-phone" 
+                           x-model="<?php echo $form_model; ?>.phone" 
+                           :disabled="loading">
+                </div>
+                
+                <div class="parish-portal-field parish-portal-field-half">
+                    <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
+                    <input type="tel" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile" 
+                           x-model="<?php echo $form_model; ?>.mobile" 
+                           :disabled="loading">
+                </div>
+            </div>
+        </div>
+        
+        <!-- Professional Information Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Professional Information', 'parish-portal'); ?></h5>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-occupation"><?php _e('Occupation', 'parish-portal'); ?></label>
+                <input type="text" 
+                       id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-occupation" 
+                       x-model="<?php echo $form_model; ?>.occupation" 
+                       :disabled="loading">
+            </div>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-skills"><?php _e('Skills / Talents', 'parish-portal'); ?></label>
+                <textarea id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-skills" 
+                          x-model="<?php echo $form_model; ?>.skills" 
+                          :disabled="loading"
+                          rows="3"
+                          placeholder="<?php _e('e.g., Music, Teaching, Carpentry, etc.', 'parish-portal'); ?>"></textarea>
+            </div>
+        </div>
+        
+        <!-- Sacraments Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Sacramental Information', 'parish-portal'); ?></h5>
+            
+            <!-- Baptism -->
+            <div class="parish-portal-sacrament-group">
+                <div class="parish-portal-field">
+                    <label class="parish-portal-checkbox-label">
+                        <input type="checkbox" 
+                               x-model="<?php echo $form_model; ?>.baptised" 
+                               :disabled="loading">
+                        <?php _e('Baptised', 'parish-portal'); ?>
+                    </label>
+                </div>
+                
+                <div x-show="<?php echo $form_model; ?>.baptised" class="parish-portal-sacrament-details">
+                    <div class="parish-portal-field-row">
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-date"><?php _e('Date', 'parish-portal'); ?></label>
+                            <input type="date" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-date" 
+                                   x-model="<?php echo $form_model; ?>.baptism_date" 
+                                   :disabled="loading">
+                        </div>
+                        
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-parish"><?php _e('Parish', 'parish-portal'); ?></label>
+                            <input type="text" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-parish" 
+                                   x-model="<?php echo $form_model; ?>.baptism_parish" 
+                                   :disabled="loading">
+                        </div>
+                    </div>
+                    
+                    <div class="parish-portal-field certificate-upload-section">
+                        <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-certificate">
+                            <?php _e('Certificate', 'parish-portal'); ?>
+                        </label>
+                        
+                        <?php if (!$is_registration): // Only show download/remove for existing members ?>
+                        <div x-show="<?php echo $form_model; ?>.baptism_certificate_exists" class="parish-portal-current-certificate">
+                            <p class="certificate-status">
+                                <?php _e('Current Certificate:', 'parish-portal'); ?>
+                                <span x-text="<?php echo $form_model; ?>.baptism_certificate_filename || '<?php _e('Certificate', 'parish-portal'); ?>'"></span>
+                            </p>
+                            <div class="certificate-actions">
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-download"
+                                        @click="downloadCertificate('baptism')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-download"></span>
+                                    <?php _e('Download', 'parish-portal'); ?>
+                                </button>
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-remove"
+                                        @click="removeCertificate('baptism')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-trash"></span>
+                                    <?php _e('Remove', 'parish-portal'); ?>
+                                </button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <small class="parish-portal-help-text">
+                            <?php _e('Upload a Baptism certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                        </small>
+                        <input type="file" 
+                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-certificate" 
+                               class="parish-portal-certificate-upload" 
+                               accept=".pdf,.jpg,.jpeg,.png"
+                               :disabled="loading"
+                               @change="handleCertificateUpload('baptism', $event)">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- First Communion -->
+            <div class="parish-portal-sacrament-group">
+                <div class="parish-portal-field">
+                    <label class="parish-portal-checkbox-label">
+                        <input type="checkbox" 
+                               x-model="<?php echo $form_model; ?>.first_communion" 
+                               :disabled="loading">
+                        <?php _e('First Communion', 'parish-portal'); ?>
+                    </label>
+                </div>
+                
+                <div x-show="<?php echo $form_model; ?>.first_communion" class="parish-portal-sacrament-details">
+                    <div class="parish-portal-field-row">
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-date"><?php _e('Date', 'parish-portal'); ?></label>
+                            <input type="date" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-date" 
+                                   x-model="<?php echo $form_model; ?>.first_communion_date" 
+                                   :disabled="loading">
+                        </div>
+                        
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-parish"><?php _e('Parish', 'parish-portal'); ?></label>
+                            <input type="text" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-parish" 
+                                   x-model="<?php echo $form_model; ?>.first_communion_parish" 
+                                   :disabled="loading">
+                        </div>
+                    </div>
+                    
+                    <div class="parish-portal-field certificate-upload-section">
+                        <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-certificate">
+                            <?php _e('Certificate', 'parish-portal'); ?>
+                        </label>
+                        
+                        <?php if (!$is_registration): // Only show download/remove for existing members ?>
+                        <div x-show="<?php echo $form_model; ?>.first_communion_certificate_exists" class="parish-portal-current-certificate">
+                            <p class="certificate-status">
+                                <?php _e('Current Certificate:', 'parish-portal'); ?>
+                                <span x-text="<?php echo $form_model; ?>.first_communion_certificate_filename || '<?php _e('Certificate', 'parish-portal'); ?>'"></span>
+                            </p>
+                            <div class="certificate-actions">
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-download"
+                                        @click="downloadCertificate('first_communion')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-download"></span>
+                                    <?php _e('Download', 'parish-portal'); ?>
+                                </button>
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-remove"
+                                        @click="removeCertificate('first_communion')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-trash"></span>
+                                    <?php _e('Remove', 'parish-portal'); ?>
+                                </button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <small class="parish-portal-help-text">
+                            <?php _e('Upload a First Communion certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                        </small>
+                        <input type="file" 
+                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-certificate" 
+                               class="parish-portal-certificate-upload" 
+                               accept=".pdf,.jpg,.jpeg,.png"
+                               :disabled="loading"
+                               @change="handleCertificateUpload('first_communion', $event)">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Confirmation -->
+            <div class="parish-portal-sacrament-group">
+                <div class="parish-portal-field">
+                    <label class="parish-portal-checkbox-label">
+                        <input type="checkbox" 
+                               x-model="<?php echo $form_model; ?>.confirmed" 
+                               :disabled="loading">
+                        <?php _e('Confirmed', 'parish-portal'); ?>
+                    </label>
+                </div>
+                
+                <div x-show="<?php echo $form_model; ?>.confirmed" class="parish-portal-sacrament-details">
+                    <div class="parish-portal-field-row">
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-date"><?php _e('Date', 'parish-portal'); ?></label>
+                            <input type="date" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-date" 
+                                   x-model="<?php echo $form_model; ?>.confirmation_date" 
+                                   :disabled="loading">
+                        </div>
+                        
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-parish"><?php _e('Parish', 'parish-portal'); ?></label>
+                            <input type="text" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-parish" 
+                                   x-model="<?php echo $form_model; ?>.confirmation_parish" 
+                                   :disabled="loading">
+                        </div>
+                    </div>
+                    
+                    <div class="parish-portal-field certificate-upload-section">
+                        <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-certificate">
+                            <?php _e('Certificate', 'parish-portal'); ?>
+                        </label>
+                        
+                        <?php if (!$is_registration): // Only show download/remove for existing members ?>
+                        <div x-show="<?php echo $form_model; ?>.confirmation_certificate_exists" class="parish-portal-current-certificate">
+                            <p class="certificate-status">
+                                <?php _e('Current Certificate:', 'parish-portal'); ?>
+                                <span x-text="<?php echo $form_model; ?>.confirmation_certificate_filename || '<?php _e('Certificate', 'parish-portal'); ?>'"></span>
+                            </p>
+                            <div class="certificate-actions">
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-download"
+                                        @click="downloadCertificate('confirmation')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-download"></span>
+                                    <?php _e('Download', 'parish-portal'); ?>
+                                </button>
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-remove"
+                                        @click="removeCertificate('confirmation')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-trash"></span>
+                                    <?php _e('Remove', 'parish-portal'); ?>
+                                </button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <small class="parish-portal-help-text">
+                            <?php _e('Upload a Confirmation certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                        </small>
+                        <input type="file" 
+                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-certificate" 
+                               class="parish-portal-certificate-upload" 
+                               accept=".pdf,.jpg,.jpeg,.png"
+                               :disabled="loading"
+                               @change="handleCertificateUpload('confirmation', $event)">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <?php if ($include_auth): ?>
+        <!-- Household Authentication Section -->
+        <div class="parish-portal-form-section">
+            <h5 class="parish-portal-section-title"><?php _e('Household Account Security', 'parish-portal'); ?></h5>
+            <p class="description"><?php _e('These credentials will be used to access your household account', 'parish-portal'); ?></p>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-password">
+                    <?php _e('Password', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
+                <div class="parish-portal-password-wrapper">
+                    <input :type="getPasswordFieldType('registerPassword')" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-password" 
+                           x-model="<?php echo $form_model; ?>.password" 
+                           required 
+                           :disabled="loading">
+                    <button type="button" 
+                            class="parish-portal-password-toggle" 
+                            @click="togglePasswordVisibility('registerPassword')"
+                            :disabled="loading"
+                            :title="passwordVisibility.registerPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
+                        <span class="dashicons" :class="getPasswordToggleIcon('registerPassword')"></span>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirm-password">
+                    <?php _e('Confirm Password', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
+                <div class="parish-portal-password-wrapper">
+                    <input :type="getPasswordFieldType('registerConfirmPassword')" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirm-password" 
+                           x-model="<?php echo $form_model; ?>.confirm_password" 
+                           required 
+                           :disabled="loading">
+                    <button type="button" 
+                            class="parish-portal-password-toggle" 
+                            @click="togglePasswordVisibility('registerConfirmPassword')"
+                            :disabled="loading"
+                            :title="passwordVisibility.registerConfirmPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
+                        <span class="dashicons" :class="getPasswordToggleIcon('registerConfirmPassword')"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+        
+        <?php
+    }
+    
     /**
      * Render forgot password form
      *
@@ -900,340 +1334,10 @@ class Parish_Portal {
             </div>
             
             <form class="parish-portal-form" @submit.prevent="submitMemberForm()">
-                <!-- Personal Information Section -->
-                <div class="parish-portal-form-section">
-                    <h5 class="parish-portal-section-title"><?php _e('Personal Information', 'parish-portal'); ?></h5>
-                    
-                    <div class="parish-portal-field-row">
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-first-name">
-                                <?php _e('First Name', 'parish-portal'); ?> <span class="required">*</span>
-                            </label>
-                            <input type="text" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-first-name" 
-                                   x-model="memberForm.first_name" 
-                                   required 
-                                   :disabled="loading">
-                        </div>
-                        
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-last-name">
-                                <?php _e('Last Name', 'parish-portal'); ?> <span class="required">*</span>
-                            </label>
-                            <input type="text" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-last-name" 
-                                   x-model="memberForm.last_name" 
-                                   required 
-                                   :disabled="loading">
-                        </div>
-                    </div>
-                    
-                    <div class="parish-portal-field-row">
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-dob">
-                                <?php _e('Date of Birth', 'parish-portal'); ?>
-                            </label>
-                            <input type="date" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-dob" 
-                                   x-model="memberForm.date_of_birth" 
-                                   :disabled="loading">
-                        </div>
-                        
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-id-number">
-                                <?php _e('ID Number', 'parish-portal'); ?>
-                            </label>
-                            <input type="text" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-id-number" 
-                                   x-model="memberForm.id_number" 
-                                   :disabled="loading">
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Contact Information Section -->
-                <div class="parish-portal-form-section">
-                    <h5 class="parish-portal-section-title"><?php _e('Contact Information', 'parish-portal'); ?></h5>
-                    
-                    <div class="parish-portal-field">
-                        <label for="<?php echo esc_attr($unique_id); ?>-member-email">
-                            <?php _e('Email Address', 'parish-portal'); ?>
-                        </label>
-                        <input type="email" 
-                               id="<?php echo esc_attr($unique_id); ?>-member-email" 
-                               x-model="memberForm.email" 
-                               :disabled="loading">
-                    </div>
-                    
-                    <div class="parish-portal-field-row">
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-phone">
-                                <?php _e('Phone Number', 'parish-portal'); ?>
-                            </label>
-                            <input type="tel" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-phone" 
-                                   x-model="memberForm.phone" 
-                                   :disabled="loading">
-                        </div>
-                        
-                        <div class="parish-portal-field parish-portal-field-half">
-                            <label for="<?php echo esc_attr($unique_id); ?>-member-mobile">
-                                <?php _e('Mobile Number', 'parish-portal'); ?>
-                            </label>
-                            <input type="tel" 
-                                   id="<?php echo esc_attr($unique_id); ?>-member-mobile" 
-                                   x-model="memberForm.mobile" 
-                                   :disabled="loading">
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Professional Information Section -->
-                <div class="parish-portal-form-section">
-                    <h5 class="parish-portal-section-title"><?php _e('Professional Information', 'parish-portal'); ?></h5>
-                    
-                    <div class="parish-portal-field">
-                        <label for="<?php echo esc_attr($unique_id); ?>-member-occupation">
-                            <?php _e('Occupation', 'parish-portal'); ?>
-                        </label>
-                        <input type="text" 
-                               id="<?php echo esc_attr($unique_id); ?>-member-occupation" 
-                               x-model="memberForm.occupation" 
-                               :disabled="loading">
-                    </div>
-                    
-                    <div class="parish-portal-field">
-                        <label for="<?php echo esc_attr($unique_id); ?>-member-skills">
-                            <?php _e('Skills / Talents', 'parish-portal'); ?>
-                        </label>
-                        <textarea id="<?php echo esc_attr($unique_id); ?>-member-skills" 
-                                  x-model="memberForm.skills" 
-                                  :disabled="loading"
-                                  rows="3"
-                                  placeholder="<?php _e('e.g., Music, Teaching, Carpentry, etc.', 'parish-portal'); ?>"></textarea>
-                    </div>
-                </div>
-                
-                <!-- Sacraments Section -->
-                <div class="parish-portal-form-section">
-                    <h5 class="parish-portal-section-title"><?php _e('Sacramental Information', 'parish-portal'); ?></h5>
-                    
-                    <!-- Baptism -->
-                    <div class="parish-portal-sacrament-group">
-                        <div class="parish-portal-field">
-                            <label class="parish-portal-checkbox-label">
-                                <input type="checkbox" 
-                                       x-model="memberForm.baptised" 
-                                       :disabled="loading">
-                                <?php _e('Baptised', 'parish-portal'); ?>
-                            </label>
-                        </div>
-                        
-                        <div x-show="memberForm.baptised" class="parish-portal-sacrament-details">
-                            <div class="parish-portal-field-row">
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-baptism-date">
-                                        <?php _e('Date', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="date" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-baptism-date" 
-                                           x-model="memberForm.baptism_date" 
-                                           :disabled="loading">
-                                </div>
-                                
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-baptism-parish">
-                                        <?php _e('Parish', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="text" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-baptism-parish" 
-                                           x-model="memberForm.baptism_parish" 
-                                           :disabled="loading">
-                                </div>
-                            </div>
-                            
-                            <div class="parish-portal-field certificate-upload-section">
-                                <label for="<?php echo esc_attr($unique_id); ?>-member-baptism-certificate">
-                                    <?php _e('Certificate', 'parish-portal'); ?>
-                                </label>
-                                
-                                <div x-show="memberForm.baptism_certificate_exists" class="parish-portal-current-certificate">
-                                    <p class="certificate-status"><?php _e('Current Certificate', 'parish-portal'); ?></p>
-                                    <div class="certificate-actions">
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-download"
-                                                @click="downloadCertificate('baptism')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-download"></span>
-                                            <?php _e('Download', 'parish-portal'); ?>
-                                        </button>
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-remove"
-                                                @click="removeCertificate('baptism')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-trash"></span>
-                                            <?php _e('Remove', 'parish-portal'); ?>
-                                        </button>
-                                    </div>
-                                </div>
-                                
-                                <small class="parish-portal-help-text">
-                                    <?php _e('Upload a Baptism certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                                </small>
-                                <input type="file" 
-                                       id="<?php echo esc_attr($unique_id); ?>-member-baptism-certificate" 
-                                       class="parish-portal-certificate-upload" 
-                                       accept=".pdf,.jpg,.jpeg,.png"
-                                       :disabled="loading"
-                                       @change="handleCertificateUpload('baptism', $event)">
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- First Communion -->
-                    <div class="parish-portal-sacrament-group">
-                        <div class="parish-portal-field">
-                            <label class="parish-portal-checkbox-label">
-                                <input type="checkbox" 
-                                       x-model="memberForm.first_communion" 
-                                       :disabled="loading">
-                                <?php _e('First Communion', 'parish-portal'); ?>
-                            </label>
-                        </div>
-                        
-                        <div x-show="memberForm.first_communion" class="parish-portal-sacrament-details">
-                            <div class="parish-portal-field-row">
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-first-communion-date">
-                                        <?php _e('Date', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="date" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-first-communion-date" 
-                                           x-model="memberForm.first_communion_date" 
-                                           :disabled="loading">
-                                </div>
-                                
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-first-communion-parish">
-                                        <?php _e('Parish', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="text" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-first-communion-parish" 
-                                           x-model="memberForm.first_communion_parish" 
-                                           :disabled="loading">
-                                </div>
-                            </div>
-                            
-                            <div class="parish-portal-field certificate-upload-section">
-                                <label for="<?php echo esc_attr($unique_id); ?>-member-first-communion-certificate">
-                                    <?php _e('Certificate', 'parish-portal'); ?>
-                                </label>
-                                
-                                <div x-show="memberForm.first_communion_certificate_exists" class="parish-portal-current-certificate">
-                                    <p class="certificate-status"><?php _e('Current Certificate', 'parish-portal'); ?></p>
-                                    <div class="certificate-actions">
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-download"
-                                                @click="downloadCertificate('first_communion')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-download"></span>
-                                            <?php _e('Download', 'parish-portal'); ?>
-                                        </button>
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-remove"
-                                                @click="removeCertificate('first_communion')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-trash"></span>
-                                            <?php _e('Remove', 'parish-portal'); ?>
-                                        </button>
-                                    </div>
-                                </div>
-                                
-                                <small class="parish-portal-help-text">
-                                    <?php _e('Upload a First Communion certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                                </small>
-                                <input type="file" 
-                                       id="<?php echo esc_attr($unique_id); ?>-member-first-communion-certificate" 
-                                       class="parish-portal-certificate-upload" 
-                                       accept=".pdf,.jpg,.jpeg,.png"
-                                       :disabled="loading"
-                                       @change="handleCertificateUpload('first_communion', $event)">
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Confirmation -->
-                    <div class="parish-portal-sacrament-group">
-                        <div class="parish-portal-field">
-                            <label class="parish-portal-checkbox-label">
-                                <input type="checkbox" 
-                                       x-model="memberForm.confirmed" 
-                                       :disabled="loading">
-                                <?php _e('Confirmed', 'parish-portal'); ?>
-                            </label>
-                        </div>
-                        
-                        <div x-show="memberForm.confirmed" class="parish-portal-sacrament-details">
-                            <div class="parish-portal-field-row">
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-confirmation-date">
-                                        <?php _e('Date', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="date" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-confirmation-date" 
-                                           x-model="memberForm.confirmation_date" 
-                                           :disabled="loading">
-                                </div>
-                                
-                                <div class="parish-portal-field parish-portal-field-half">
-                                    <label for="<?php echo esc_attr($unique_id); ?>-member-confirmation-parish">
-                                        <?php _e('Parish', 'parish-portal'); ?>
-                                    </label>
-                                    <input type="text" 
-                                           id="<?php echo esc_attr($unique_id); ?>-member-confirmation-parish" 
-                                           x-model="memberForm.confirmation_parish" 
-                                           :disabled="loading">
-                                </div>
-                            </div>
-                            
-                            <div class="parish-portal-field certificate-upload-section">
-                                <label for="<?php echo esc_attr($unique_id); ?>-member-confirmation-certificate">
-                                    <?php _e('Certificate', 'parish-portal'); ?>
-                                </label>
-                                
-                                <div x-show="memberForm.confirmation_certificate_exists" class="parish-portal-current-certificate">
-                                    <p class="certificate-status"><?php _e('Current Certificate', 'parish-portal'); ?></p>
-                                    <div class="certificate-actions">
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-download"
-                                                @click="downloadCertificate('confirmation')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-download"></span>
-                                            <?php _e('Download', 'parish-portal'); ?>
-                                        </button>
-                                        <button type="button" 
-                                                class="parish-portal-cert-btn parish-portal-cert-remove"
-                                                @click="removeCertificate('confirmation')"
-                                                :disabled="loading">
-                                            <span class="dashicons dashicons-trash"></span>
-                                            <?php _e('Remove', 'parish-portal'); ?>
-                                        </button>
-                                    </div>
-                                </div>
-                                
-                                <small class="parish-portal-help-text">
-                                    <?php _e('Upload a Confirmation certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                                </small>
-                                <input type="file" 
-                                       id="<?php echo esc_attr($unique_id); ?>-member-confirmation-certificate" 
-                                       class="parish-portal-certificate-upload" 
-                                       accept=".pdf,.jpg,.jpeg,.png"
-                                       :disabled="loading"
-                                       @change="handleCertificateUpload('confirmation', $event)">
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <?php 
+                // Use reusable member form without household fields and without authentication
+                $this->render_member_form($unique_id, 'member', 'memberForm', false, false); 
+                ?>
                 
                 <div class="parish-portal-actions">
                     <button type="submit" 

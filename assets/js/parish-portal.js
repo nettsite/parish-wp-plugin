@@ -82,14 +82,20 @@ function parishPortal() {
             baptism_date: '',
             baptism_parish: '',
             baptism_certificate_exists: false,
+            baptism_certificate_filename: '',
+            baptism_certificate_uploaded_at: '',
             first_communion: false,
             first_communion_date: '',
             first_communion_parish: '',
             first_communion_certificate_exists: false,
+            first_communion_certificate_filename: '',
+            first_communion_certificate_uploaded_at: '',
             confirmed: false,
             confirmation_date: '',
             confirmation_parish: '',
-            confirmation_certificate_exists: false
+            confirmation_certificate_exists: false,
+            confirmation_certificate_filename: '',
+            confirmation_certificate_uploaded_at: ''
         },
         
         // Member form state
@@ -631,14 +637,20 @@ function parishPortal() {
                 baptism_date: '',
                 baptism_parish: '',
                 baptism_certificate_exists: false,
+                baptism_certificate_filename: '',
+                baptism_certificate_uploaded_at: '',
                 first_communion: false,
                 first_communion_date: '',
                 first_communion_parish: '',
                 first_communion_certificate_exists: false,
+                first_communion_certificate_filename: '',
+                first_communion_certificate_uploaded_at: '',
                 confirmed: false,
                 confirmation_date: '',
                 confirmation_parish: '',
-                confirmation_certificate_exists: false
+                confirmation_certificate_exists: false,
+                confirmation_certificate_filename: '',
+                confirmation_certificate_uploaded_at: ''
             };
             this.clearMessage();
         },
@@ -658,20 +670,31 @@ function parishPortal() {
                 occupation: member.occupation || '',
                 skills: member.skills || '',
                 id_number: member.id_number || '',
-                baptised: member.baptised || false,
+                baptised: !!member.baptised,
                 baptism_date: this.formatDateForInput(member.baptism_date),
                 baptism_parish: member.baptism_parish || '',
-                baptism_certificate_exists: member.baptism_certificate_exists || false,
-                first_communion: member.first_communion || false,
+                baptism_certificate_exists: !!member.baptism_certificate_exists,
+                baptism_certificate_filename: '',
+                baptism_certificate_uploaded_at: '',
+                first_communion: !!member.first_communion,
                 first_communion_date: this.formatDateForInput(member.first_communion_date),
                 first_communion_parish: member.first_communion_parish || '',
-                first_communion_certificate_exists: member.first_communion_certificate_exists || false,
-                confirmed: member.confirmed || false,
+                first_communion_certificate_exists: !!member.first_communion_certificate_exists,
+                first_communion_certificate_filename: '',
+                first_communion_certificate_uploaded_at: '',
+                confirmed: !!member.confirmed,
                 confirmation_date: this.formatDateForInput(member.confirmation_date),
                 confirmation_parish: member.confirmation_parish || '',
-                confirmation_certificate_exists: member.confirmation_certificate_exists || false
+                confirmation_certificate_exists: !!member.confirmation_certificate_exists,
+                confirmation_certificate_filename: '',
+                confirmation_certificate_uploaded_at: ''
             };
             this.clearMessage();
+            
+            // Load certificate information if member exists
+            if (member.id) {
+                this.loadMemberCertificates(member.id);
+            }
         },
         
         // Hide member form
@@ -693,14 +716,20 @@ function parishPortal() {
                 baptism_date: '',
                 baptism_parish: '',
                 baptism_certificate_exists: false,
+                baptism_certificate_filename: '',
+                baptism_certificate_uploaded_at: '',
                 first_communion: false,
                 first_communion_date: '',
                 first_communion_parish: '',
                 first_communion_certificate_exists: false,
+                first_communion_certificate_filename: '',
+                first_communion_certificate_uploaded_at: '',
                 confirmed: false,
                 confirmation_date: '',
                 confirmation_parish: '',
-                confirmation_certificate_exists: false
+                confirmation_certificate_exists: false,
+                confirmation_certificate_filename: '',
+                confirmation_certificate_uploaded_at: ''
             };
             this.clearMessage();
         },
@@ -806,6 +835,48 @@ function parishPortal() {
             this.showEditMemberForm(member);
         },
         
+        // Load member certificates
+        loadMemberCertificates(memberId) {
+            console.log(`=== LOADING CERTIFICATES FOR MEMBER ${memberId} ===`);
+            
+            this.makeApiRequest(`/members/${memberId}/certificates`, null, 'GET', (error, response) => {
+                if (error) {
+                    console.log('Failed to load certificates:', error);
+                    // Don't show error to user - certificates are optional
+                    return;
+                }
+                
+                console.log('Certificates response:', response);
+                
+                // Handle certificate data structure - certificates are organized by type
+                const certificateData = response.data || response;
+                
+                console.log('Certificate data:', certificateData);
+                
+                // Check each certificate type
+                const certificateTypes = ['baptism', 'first_communion', 'confirmation'];
+                
+                certificateTypes.forEach(certType => {
+                    const cert = certificateData[certType];
+                    if (cert && cert !== null) {
+                        // Set the exists flag
+                        this.memberForm[certType + '_certificate_exists'] = true;
+                        
+                        // Store certificate details for display
+                        this.memberForm[certType + '_certificate_filename'] = cert.file_name || cert.original_name || cert.filename || 'Certificate';
+                        this.memberForm[certType + '_certificate_uploaded_at'] = cert.uploaded_at || cert.created_at;
+                        
+                        console.log(`Found ${certType} certificate:`, cert.file_name || cert.original_name || cert.filename);
+                    } else {
+                        // Ensure flags are properly set to false if no certificate
+                        this.memberForm[certType + '_certificate_exists'] = false;
+                        this.memberForm[certType + '_certificate_filename'] = '';
+                        this.memberForm[certType + '_certificate_uploaded_at'] = '';
+                    }
+                });
+            });
+        },
+        
         // Handle certificate upload
         handleCertificateUpload(certificateType, event) {
             const file = event.target.files[0];
@@ -841,7 +912,13 @@ function parishPortal() {
             this.loading = true;
             
             const formData = new FormData();
-            formData.append('certificate', file);
+            formData.append('file', file);
+            formData.append('certificate_type', certificateType);
+            
+            console.log(`Uploading ${certificateType} certificate with form data:`, {
+                file: file.name,
+                certificate_type: certificateType
+            });
             
             const xhr = new XMLHttpRequest();
             const endpoint = `/members/${this.memberForm.id}/certificates`;
@@ -859,7 +936,7 @@ function parishPortal() {
                 
                 xhr.open('POST', url, true);
                 xhr.setRequestHeader('Authorization', 'Bearer ' + token);
-                xhr.setRequestHeader('X-Certificate-Type', certificateType);
+                // Don't set Content-Type - let browser set it for FormData
                 
                 xhr.onload = () => {
                     this.loading = false;
@@ -871,6 +948,13 @@ function parishPortal() {
                             
                             // Update certificate exists flag
                             this.memberForm[certificateType + '_certificate_exists'] = true;
+                            
+                            // Store filename information
+                            const filename = response.filename || response.data?.filename || response.original_name || file.name;
+                            this.memberForm[certificateType + '_certificate_filename'] = filename;
+                            this.memberForm[certificateType + '_certificate_uploaded_at'] = new Date().toISOString();
+                            
+                            console.log(`Certificate filename stored: ${filename}`);
                             
                             this.showMessage('success', `${this.formatCertificateType(certificateType)} certificate uploaded successfully.`);
                         } catch (e) {
@@ -986,6 +1070,10 @@ function parishPortal() {
                 
                 // Update certificate exists flag
                 this.memberForm[certificateType + '_certificate_exists'] = false;
+                
+                // Clear filename information
+                this.memberForm[certificateType + '_certificate_filename'] = '';
+                this.memberForm[certificateType + '_certificate_uploaded_at'] = '';
                 
                 this.showMessage('success', `${this.formatCertificateType(certificateType)} certificate removed successfully.`);
             });
@@ -1232,7 +1320,7 @@ document.addEventListener('DOMContentLoaded', function() {
             clearInterval(waitForAlpine);
             
             // Initialize the Parish Portal component
-            const component = parishPortalComponent();
+            const component = parishPortal();
             
             // Make formatting functions globally available for Alpine expressions
             window.formatDateForDisplay = component.formatDateForDisplay.bind(component);
