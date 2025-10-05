@@ -1,0 +1,1244 @@
+/**
+ * Parish Portal Alpine.js Component
+ */
+
+// Manual logout function for testing/fallback
+window.parishPortalLogout = function() {
+    console.log('Manual logout called');
+    localStorage.removeItem('parish_portal_token');
+    window.location.reload();
+};
+
+function parishPortal() {
+    // Prevent multiple instances
+    if (window.parishPortalComponent) {
+        console.log('Parish Portal component already exists, returning existing instance');
+        return window.parishPortalComponent;
+    }
+    
+    const component = {
+        // Component state
+        initialized: false,
+        activeTab: 'login',
+        dashboardTab: 'members', // Sub-navigation for dashboard: members, household, logout
+        loading: false,
+        loggedIn: false, // Reactive login state
+        forceUpdateCounter: 0, // Used to force Alpine.js updates
+        message: {
+            text: '',
+            type: ''
+        },
+        
+        // API configuration cache
+        apiConfig: null,
+        
+        // Form data
+        forms: {
+            login: {
+                email: '',
+                password: ''
+            },
+            register: {
+                household_name: '',
+                email: '',
+                password: '',
+                confirm_password: ''
+            },
+            forgotPassword: {
+                email: ''
+            }
+        },
+        
+        // Dashboard data
+        dashboard: {
+            user: null,
+            household: null,
+            members: [],
+            loading: false,
+            editing: false
+        },
+        
+        // Household form data
+        householdForm: {
+            name: '',
+            email: '',
+            phone: '',
+            address: ''
+        },
+        
+        // Member form data
+        memberForm: {
+            id: null,
+            first_name: '',
+            last_name: '',
+            email: '',
+            phone: '',
+            mobile: '',
+            date_of_birth: '',
+            occupation: '',
+            skills: '',
+            id_number: '',
+            baptised: false,
+            baptism_date: '',
+            baptism_parish: '',
+            baptism_certificate_exists: false,
+            first_communion: false,
+            first_communion_date: '',
+            first_communion_parish: '',
+            first_communion_certificate_exists: false,
+            confirmed: false,
+            confirmation_date: '',
+            confirmation_parish: '',
+            confirmation_certificate_exists: false
+        },
+        
+        // Member form state
+        showMemberForm: false,
+        editingMember: false, // true when editing, false when adding
+        
+        // Configuration from WordPress
+        config: window.parishPortalConfig || {},
+        
+        // Initialize component
+        init() {
+            // Prevent double initialization
+            if (this.initialized) {
+                console.log('Parish Portal init called on already initialized component');
+                return;
+            }
+            
+            this.initialized = true;
+            
+            // Component is ready
+            console.log('Parish Portal initialized', this.config);
+            
+            // Make component globally accessible for debugging/fallback
+            if (!window.parishPortalComponent) {
+                window.parishPortalComponent = this;
+            }
+            
+            // Set initial login state
+            this.loggedIn = this.hasToken();
+            
+            // Add a small delay to let DOM settle
+            setTimeout(() => {
+                console.log('Checking login status after DOM settle...');
+                // Check if user is already logged in
+                if (this.loggedIn) {
+                    console.log('User is logged in, switching to dashboard');
+                    this.activeTab = 'dashboard';
+                    this.loadDashboard();
+                } else {
+                    console.log('User not logged in, staying on login tab');
+                }
+            }, 100);
+        },
+        
+        // Switch between tabs
+        switchTab(tab) {
+            this.activeTab = tab;
+            this.clearMessage();
+            
+            // Reset dashboard tab when switching to dashboard
+            if (tab === 'dashboard') {
+                this.dashboardTab = 'members';
+                // Load dashboard data if switching to dashboard and logged in
+                if (this.loggedIn) {
+                    setTimeout(() => this.loadDashboard(), 10);
+                }
+            }
+        },
+        
+        // Switch dashboard sub-tabs
+        switchDashboardTab(tab) {
+            if (tab === 'logout') {
+                this.logout();
+                return;
+            }
+            this.dashboardTab = tab;
+            this.clearMessage();
+        },
+        
+        // Clear message
+        clearMessage() {
+            this.message = { text: '', type: '' };
+        },
+        
+        // Show message
+        showMessage(type, text) {
+            this.message = { type, text };
+            
+            // Auto-hide success messages
+            if (type === 'success') {
+                setTimeout(() => {
+                    this.clearMessage();
+                }, 5000);
+            }
+        },
+        
+        // Validate login form
+        validateLogin() {
+            if (!this.forms.login.email || !this.forms.login.password) {
+                this.showMessage('error', 'Please fill in all fields.');
+                return false;
+            }
+            return true;
+        },
+        
+        // Validate register form
+        validateRegister() {
+            const form = this.forms.register;
+            
+            if (!form.household_name || !form.email || !form.password || !form.confirm_password) {
+                this.showMessage('error', 'Please fill in all fields.');
+                return false;
+            }
+            
+            if (form.password !== form.confirm_password) {
+                this.showMessage('error', 'Passwords do not match.');
+                return false;
+            }
+            
+            if (form.password.length < 6) {
+                this.showMessage('error', 'Password must be at least 6 characters long.');
+                return false;
+            }
+            
+            return true;
+        },
+        
+        // Validate forgot password form
+        validateForgotPassword() {
+            if (!this.forms.forgotPassword.email) {
+                this.showMessage('error', 'Please enter your email address.');
+                return false;
+            }
+            return true;
+        },
+        
+        // Submit login form
+        submitLogin() {
+            if (!this.validateLogin()) return;
+            
+            this.loading = true;
+            this.clearMessage();
+            
+            console.log('=== LOGIN ATTEMPT ===');
+            console.log('Email:', this.forms.login.email);
+            console.log('Password length:', this.forms.login.password.length);
+            
+            this.makeApiRequest('/household/login', {
+                email: this.forms.login.email,
+                password: this.forms.login.password
+            }, 'POST', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    this.showMessage('error', error.message || this.config.messages?.error || 'Login failed. Please try again.');
+                    return;
+                }
+                
+                console.log('=== LOGIN RESPONSE ANALYSIS ===');
+                console.log('Full response:', response);
+                console.log('response.success:', response.success);
+                console.log('response.message:', response.message);
+                console.log('response.data:', response.data);
+                
+                // Check for token in multiple possible locations
+                const token = response.data?.token || response.token || response.data?.access_token;
+                console.log('Extracted token:', token);
+                console.log('Token type:', typeof token);
+                
+                if (token) {
+                    // Store token
+                    localStorage.setItem('parish_portal_token', token);
+                    console.log('Token stored:', token);
+                    
+                    // Update reactive login state
+                    this.loggedIn = true;
+                    
+                    // Force Alpine.js to update
+                    this.forceUpdate();
+                    
+                    this.showMessage('success', this.config.messages?.loginSuccess || 'Login successful!');
+                    
+                    // Switch to dashboard and load data
+                    console.log('Switching to dashboard after login');
+                    this.activeTab = 'dashboard';
+                    this.dashboardTab = 'members';
+                    
+                    // Use setTimeout to ensure Alpine.js has time to update the UI
+                    setTimeout(() => {
+                        this.loadDashboard();
+                        
+                        // Clear success message after a short delay
+                        setTimeout(() => {
+                            this.clearMessage();
+                        }, 2000);
+                    }, 50);
+                } else {
+                    console.log('=== NO TOKEN FOUND ===');
+                    console.log('response.success:', response.success);
+                    console.log('response.message:', response.message);
+                    console.log('Full response structure:', JSON.stringify(response, null, 2));
+                    
+                    // Show appropriate error message based on response
+                    if (response.success === false) {
+                        this.showMessage('error', response.message || 'Login failed. Please check your credentials.');
+                    } else {
+                        this.showMessage('error', 'Login successful but no token received.');
+                    }
+                }
+            });
+        },
+        
+        // Submit register form
+        submitRegister() {
+            if (!this.validateRegister()) return;
+            
+            this.loading = true;
+            this.clearMessage();
+            
+            this.makeApiRequest('/household/register', {
+                household_name: this.forms.register.household_name,
+                email: this.forms.register.email,
+                password: this.forms.register.password,
+                password_confirmation: this.forms.register.confirm_password
+            }, 'POST', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    this.showMessage('error', error.message || this.config.messages?.error || 'Registration failed. Please try again.');
+                    return;
+                }
+                
+                this.showMessage('success', this.config.messages?.registerSuccess || 'Registration successful! Please check your email.');
+                
+                // Reset form
+                this.forms.register = {
+                    household_name: '',
+                    email: '',
+                    password: '',
+                    confirm_password: ''
+                };
+            });
+        },
+        
+        // Submit forgot password form
+        submitForgotPassword() {
+            if (!this.validateForgotPassword()) return;
+            
+            this.loading = true;
+            this.clearMessage();
+            
+            this.makeApiRequest('/household/forgot-password', {
+                email: this.forms.forgotPassword.email
+            }, 'POST', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    this.showMessage('error', error.message || this.config.messages?.error || 'Failed to send reset link. Please try again.');
+                    return;
+                }
+                
+                this.showMessage('success', this.config.messages?.forgotPasswordSuccess || 'Password reset link sent to your email.');
+                
+                // Reset form
+                this.forms.forgotPassword.email = '';
+            });
+        },
+        
+        // Logout user
+        logout() {
+            console.log('=== LOGOUT PROCESS STARTING ===');
+            const token = localStorage.getItem('parish_portal_token');
+            console.log('Token before logout:', token);
+            console.log('loggedIn state before logout:', this.loggedIn);
+            
+            // Update reactive login state immediately
+            this.loggedIn = false;
+            console.log('loggedIn state set to false:', this.loggedIn);
+            
+            // Make API call to logout BEFORE removing token
+            if (token) {
+                this.makeApiRequest('/household/logout', {}, 'POST', (error, response) => {
+                    if (error) {
+                        console.warn('Logout API call failed:', error.message);
+                    }
+                    console.log('Logout API call completed');
+                });
+            }
+            
+            // Always clear local storage after API call is initiated
+            localStorage.removeItem('parish_portal_token');
+            console.log('Token removed from localStorage');
+            
+            // Force Alpine.js to update
+            this.forceUpdate();
+            
+            // Reset all state immediately
+            this.activeTab = 'login';
+            this.dashboardTab = 'members';
+            this.clearMessage();
+            
+            console.log('activeTab set to:', this.activeTab);
+            console.log('dashboardTab set to:', this.dashboardTab);
+            
+            // Reset forms
+            this.forms.login = { email: '', password: '' };
+            this.dashboard = { 
+                user: null,
+                household: null, 
+                members: [], 
+                loading: false,
+                editing: false
+            };
+            this.householdForm = {
+                name: '',
+                email: '',
+                phone: '',
+                address: ''
+            };
+            
+            console.log('All forms and dashboard data reset');
+            
+            // Try multiple approaches to trigger Alpine.js reactivity
+            setTimeout(() => {
+                console.log('=== TIMEOUT REACTIVITY CHECK ===');
+                console.log('loggedIn after timeout:', this.loggedIn);
+                console.log('activeTab after timeout:', this.activeTab);
+                
+                // Force another update
+                this.forceUpdate();
+                
+                // Try to trigger Alpine.js $nextTick if available
+                if (this.$nextTick) {
+                    this.$nextTick(() => {
+                        console.log('Inside $nextTick after logout');
+                        this.forceUpdate();
+                    });
+                }
+            }, 10);
+            
+            console.log('=== LOGOUT PROCESS COMPLETED ===');
+        },
+        
+        // Check if token exists in localStorage (non-reactive)
+        hasToken() {
+            const token = localStorage.getItem('parish_portal_token');
+            return !!token;
+        },
+        
+        // Check if user is logged in (reactive)
+        isLoggedIn() {
+            return this.loggedIn;
+        },
+        
+        // Get current view for template reactivity
+        get currentView() {
+            if (this.loggedIn) {
+                return 'dashboard';
+            }
+            return this.activeTab;
+        },
+        
+        // Force Alpine.js to update by incrementing counter
+        forceUpdate() {
+            this.forceUpdateCounter++;
+            console.log('Forced update:', this.forceUpdateCounter);
+            
+            // Also try to trigger reactivity on key properties
+            const currentLoggedIn = this.loggedIn;
+            const currentActiveTab = this.activeTab;
+            
+            // Force reactivity by reassigning
+            this.loggedIn = !currentLoggedIn;
+            this.loggedIn = currentLoggedIn;
+            
+            this.activeTab = currentActiveTab === 'login' ? 'register' : 'login';
+            this.activeTab = currentActiveTab;
+            
+            console.log('Force update - loggedIn:', this.loggedIn, 'activeTab:', this.activeTab);
+        },
+        
+        // Debug method to check current state
+        debugState() {
+            console.log('=== COMPONENT DEBUG STATE ===');
+            console.log('loggedIn:', this.loggedIn);
+            console.log('activeTab:', this.activeTab);
+            console.log('dashboardTab:', this.dashboardTab);
+            console.log('hasToken():', this.hasToken());
+            console.log('localStorage token:', localStorage.getItem('parish_portal_token'));
+            console.log('forceUpdateCounter:', this.forceUpdateCounter);
+            console.log('================================');
+            return {
+                loggedIn: this.loggedIn,
+                activeTab: this.activeTab,
+                dashboardTab: this.dashboardTab,
+                hasToken: this.hasToken(),
+                forceUpdateCounter: this.forceUpdateCounter
+            };
+        },
+        
+        // Emergency logout with direct DOM manipulation
+        emergencyLogout() {
+            console.log('=== EMERGENCY LOGOUT ===');
+            
+            // Clear localStorage
+            localStorage.removeItem('parish_portal_token');
+            
+            // Update component state
+            this.loggedIn = false;
+            this.activeTab = 'login';
+            this.forceUpdate();
+            
+            // Direct DOM manipulation as fallback
+            setTimeout(() => {
+                const dashboardSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
+                const loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+                
+                dashboardSections.forEach(el => {
+                    el.style.display = 'none';
+                    console.log('Hiding dashboard element:', el);
+                });
+                
+                loginSections.forEach(el => {
+                    el.style.display = 'block';
+                    console.log('Showing login element:', el);
+                });
+                
+                console.log('Direct DOM manipulation completed');
+            }, 50);
+            
+            console.log('Emergency logout completed');
+        },
+        
+        // Load dashboard data
+        loadDashboard() {
+            this.dashboard.loading = true;
+            
+            // Load household data first
+            this.makeApiRequest('/household', null, 'GET', (error, householdResponse) => {
+                if (error) {
+                    console.error('Failed to load household data:', error);
+                    this.showMessage('error', 'Failed to load dashboard data.');
+                    this.dashboard.loading = false;
+                    return;
+                }
+                
+                console.log('Household API response:', householdResponse);
+                
+                // Handle different response formats: {household: {...}}, {data: {...}}, or direct {...}
+                const householdData = householdResponse.household || householdResponse.data || householdResponse;
+                this.dashboard.household = householdData;
+                
+                console.log('Extracted household data:', householdData);
+                
+                // Populate household form with current data - check different possible field names
+                this.householdForm = {
+                    name: householdData.household_name || householdData.name || '',
+                    email: householdData.email || '',
+                    phone: householdData.phone || '',
+                    address: householdData.address || ''
+                };
+                
+                console.log('Household form populated with:', this.householdForm);
+                
+                // Load household members
+                this.makeApiRequest('/household/members', null, 'GET', (error, membersResponse) => {
+                    this.dashboard.loading = false;
+                    
+                    if (error) {
+                        console.error('Failed to load members data:', error);
+                        this.showMessage('error', 'Failed to load members data.');
+                        return;
+                    }
+                    
+                    console.log('Members API response:', membersResponse);
+                    
+                    // Handle different response formats: {members: [...]}, {data: [...]}, or direct [...]
+                    let membersArray;
+                    if (membersResponse.members) {
+                        membersArray = membersResponse.members;
+                    } else if (membersResponse.data && Array.isArray(membersResponse.data)) {
+                        membersArray = membersResponse.data;
+                    } else if (Array.isArray(membersResponse)) {
+                        membersArray = membersResponse;
+                    } else {
+                        membersArray = [];
+                    }
+                    
+                    this.dashboard.members = membersArray;
+                    console.log('Members loaded:', this.dashboard.members);
+                });
+            });
+        },
+        
+        // Update household information
+        updateHousehold() {
+            this.loading = true;
+            this.clearMessage();
+            
+            this.makeApiRequest('/household', {
+                name: this.householdForm.name,
+                email: this.householdForm.email,
+                phone: this.householdForm.phone,
+                address: this.householdForm.address
+            }, 'PUT', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    this.showMessage('error', error.message || 'Failed to update household information.');
+                    return;
+                }
+                
+                console.log('Update household response:', response);
+                
+                // Update local data - handle different response formats
+                const updatedHouseholdData = response.household || response.data || response;
+                this.dashboard.household = updatedHouseholdData;
+                
+                console.log('Updated household data:', updatedHouseholdData);
+                
+                // Update the form with the response data to ensure consistency
+                this.householdForm = {
+                    name: updatedHouseholdData.household_name || updatedHouseholdData.name || this.householdForm.name,
+                    email: updatedHouseholdData.email || this.householdForm.email,
+                    phone: updatedHouseholdData.phone || this.householdForm.phone,
+                    address: updatedHouseholdData.address || this.householdForm.address
+                };
+                
+                this.showMessage('success', 'Household information updated successfully.');
+            });
+        },
+        
+        // Show add member form
+        showAddMemberForm() {
+            this.showMemberForm = true;
+            this.editingMember = false;
+            this.memberForm = {
+                id: null,
+                first_name: '',
+                last_name: '',
+                email: '',
+                phone: '',
+                mobile: '',
+                date_of_birth: '',
+                occupation: '',
+                skills: '',
+                id_number: '',
+                baptised: false,
+                baptism_date: '',
+                baptism_parish: '',
+                baptism_certificate_exists: false,
+                first_communion: false,
+                first_communion_date: '',
+                first_communion_parish: '',
+                first_communion_certificate_exists: false,
+                confirmed: false,
+                confirmation_date: '',
+                confirmation_parish: '',
+                confirmation_certificate_exists: false
+            };
+            this.clearMessage();
+        },
+        
+        // Show edit member form
+        showEditMemberForm(member) {
+            this.showMemberForm = true;
+            this.editingMember = true;
+            this.memberForm = {
+                id: member.id,
+                first_name: member.first_name || '',
+                last_name: member.last_name || '',
+                email: member.email || '',
+                phone: member.phone || '',
+                mobile: member.mobile || '',
+                date_of_birth: this.formatDateForInput(member.date_of_birth),
+                occupation: member.occupation || '',
+                skills: member.skills || '',
+                id_number: member.id_number || '',
+                baptised: member.baptised || false,
+                baptism_date: this.formatDateForInput(member.baptism_date),
+                baptism_parish: member.baptism_parish || '',
+                baptism_certificate_exists: member.baptism_certificate_exists || false,
+                first_communion: member.first_communion || false,
+                first_communion_date: this.formatDateForInput(member.first_communion_date),
+                first_communion_parish: member.first_communion_parish || '',
+                first_communion_certificate_exists: member.first_communion_certificate_exists || false,
+                confirmed: member.confirmed || false,
+                confirmation_date: this.formatDateForInput(member.confirmation_date),
+                confirmation_parish: member.confirmation_parish || '',
+                confirmation_certificate_exists: member.confirmation_certificate_exists || false
+            };
+            this.clearMessage();
+        },
+        
+        // Hide member form
+        hideMemberForm() {
+            this.showMemberForm = false;
+            this.editingMember = false;
+            this.memberForm = {
+                id: null,
+                first_name: '',
+                last_name: '',
+                email: '',
+                phone: '',
+                mobile: '',
+                date_of_birth: '',
+                occupation: '',
+                skills: '',
+                id_number: '',
+                baptised: false,
+                baptism_date: '',
+                baptism_parish: '',
+                baptism_certificate_exists: false,
+                first_communion: false,
+                first_communion_date: '',
+                first_communion_parish: '',
+                first_communion_certificate_exists: false,
+                confirmed: false,
+                confirmation_date: '',
+                confirmation_parish: '',
+                confirmation_certificate_exists: false
+            };
+            this.clearMessage();
+        },
+        
+        // Validate member form
+        validateMemberForm() {
+            if (!this.memberForm.first_name || !this.memberForm.last_name) {
+                this.showMessage('error', 'First name and last name are required.');
+                return false;
+            }
+            return true;
+        },
+        
+        // Submit member form (handles both add and edit)
+        submitMemberForm() {
+            if (!this.validateMemberForm()) return;
+            
+            this.loading = true;
+            this.clearMessage();
+            
+            const isEditing = this.editingMember && this.memberForm.id;
+            const endpoint = isEditing ? `/members/${this.memberForm.id}` : '/household/members';
+            const method = isEditing ? 'PUT' : 'POST';
+            const operation = isEditing ? 'UPDATE' : 'ADD';
+            
+            console.log(`=== ${operation} MEMBER ATTEMPT ===`);
+            console.log('Member data:', this.memberForm);
+            console.log('Endpoint:', endpoint);
+            console.log('Method:', method);
+            
+            this.makeApiRequest(endpoint, {
+                first_name: this.memberForm.first_name,
+                last_name: this.memberForm.last_name,
+                email: this.memberForm.email || null,
+                phone: this.memberForm.phone || null,
+                mobile: this.memberForm.mobile || null,
+                date_of_birth: this.memberForm.date_of_birth || null,
+                occupation: this.memberForm.occupation || null,
+                skills: this.memberForm.skills || null,
+                id_number: this.memberForm.id_number || null,
+                baptised: this.memberForm.baptised ? 1 : 0,
+                baptism_date: this.memberForm.baptism_date || null,
+                baptism_parish: this.memberForm.baptism_parish || null,
+                first_communion: this.memberForm.first_communion ? 1 : 0,
+                first_communion_date: this.memberForm.first_communion_date || null,
+                first_communion_parish: this.memberForm.first_communion_parish || null,
+                confirmed: this.memberForm.confirmed ? 1 : 0,
+                confirmation_date: this.memberForm.confirmation_date || null,
+                confirmation_parish: this.memberForm.confirmation_parish || null
+            }, method, (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    console.log(`${operation.toLowerCase()} member error:`, error);
+                    this.showMessage('error', error.message || `Failed to ${operation.toLowerCase()} member. Please try again.`);
+                    return;
+                }
+                
+                console.log(`${operation.toLowerCase()} member response:`, response);
+                
+                const successMessage = isEditing ? 'Member updated successfully!' : 'Member added successfully!';
+                this.showMessage('success', successMessage);
+                
+                // Reset form and hide it
+                this.hideMemberForm();
+                
+                // Reload members list to show the changes
+                this.loadMembers();
+            });
+        },
+        
+        // Load only members (separate from full dashboard load)
+        loadMembers() {
+            this.makeApiRequest('/household/members', null, 'GET', (error, membersResponse) => {
+                if (error) {
+                    console.error('Failed to load members:', error);
+                    this.showMessage('error', 'Failed to reload members list.');
+                    return;
+                }
+                
+                console.log('Members reload response:', membersResponse);
+                
+                // Handle different response formats
+                let membersArray;
+                if (membersResponse.members) {
+                    membersArray = membersResponse.members;
+                } else if (membersResponse.data && Array.isArray(membersResponse.data)) {
+                    membersArray = membersResponse.data;
+                } else if (Array.isArray(membersResponse)) {
+                    membersArray = membersResponse;
+                } else {
+                    membersArray = [];
+                }
+                
+                this.dashboard.members = membersArray;
+                console.log('Members reloaded:', this.dashboard.members);
+            });
+        },
+        
+        // Edit member
+        editMember(member) {
+            console.log('Edit member:', member);
+            this.showEditMemberForm(member);
+        },
+        
+        // Handle certificate upload
+        handleCertificateUpload(certificateType, event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            console.log(`=== CERTIFICATE UPLOAD: ${certificateType} ===`);
+            console.log('File:', file.name, 'Size:', file.size, 'Type:', file.type);
+            
+            // Validate file type
+            const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+            if (!allowedTypes.includes(file.type)) {
+                this.showMessage('error', 'Please upload a PDF, JPG, JPEG, or PNG file.');
+                return;
+            }
+            
+            // Validate file size (10MB limit)
+            const maxSize = 10 * 1024 * 1024; // 10MB
+            if (file.size > maxSize) {
+                this.showMessage('error', 'File size must be less than 10MB.');
+                return;
+            }
+            
+            if (!this.memberForm.id) {
+                this.showMessage('error', 'Please save the member first before uploading certificates.');
+                return;
+            }
+            
+            this.uploadCertificate(certificateType, file);
+        },
+        
+        // Upload certificate to API
+        uploadCertificate(certificateType, file) {
+            this.loading = true;
+            
+            const formData = new FormData();
+            formData.append('certificate', file);
+            
+            const xhr = new XMLHttpRequest();
+            const endpoint = `/members/${this.memberForm.id}/certificates`;
+            
+            this.getApiConfig((configError, apiConfig) => {
+                if (configError) {
+                    console.error('Failed to get API config:', configError);
+                    this.loading = false;
+                    this.showMessage('error', 'Failed to upload certificate.');
+                    return;
+                }
+                
+                const token = localStorage.getItem('parish_portal_token');
+                const url = apiConfig.apiUrl + endpoint;
+                
+                xhr.open('POST', url, true);
+                xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+                xhr.setRequestHeader('X-Certificate-Type', certificateType);
+                
+                xhr.onload = () => {
+                    this.loading = false;
+                    
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            console.log('Certificate upload response:', response);
+                            
+                            // Update certificate exists flag
+                            this.memberForm[certificateType + '_certificate_exists'] = true;
+                            
+                            this.showMessage('success', `${this.formatCertificateType(certificateType)} certificate uploaded successfully.`);
+                        } catch (e) {
+                            console.error('Failed to parse upload response:', e);
+                            this.showMessage('error', 'Failed to upload certificate.');
+                        }
+                    } else {
+                        let errorMessage = `HTTP ${xhr.status}: ${xhr.statusText}`;
+                        try {
+                            const errorData = JSON.parse(xhr.responseText);
+                            errorMessage = errorData.message || errorMessage;
+                        } catch (e) {
+                            // Use default error message
+                        }
+                        this.showMessage('error', errorMessage);
+                    }
+                };
+                
+                xhr.onerror = () => {
+                    this.loading = false;
+                    this.showMessage('error', 'Network error occurred while uploading certificate.');
+                };
+                
+                xhr.send(formData);
+            });
+        },
+        
+        // Download certificate
+        downloadCertificate(certificateType) {
+            if (!this.memberForm.id) {
+                this.showMessage('error', 'No member selected.');
+                return;
+            }
+            
+            console.log(`=== DOWNLOAD CERTIFICATE: ${certificateType} ===`);
+            
+            this.getApiConfig((configError, apiConfig) => {
+                if (configError) {
+                    console.error('Failed to get API config:', configError);
+                    this.showMessage('error', 'Failed to download certificate.');
+                    return;
+                }
+                
+                const token = localStorage.getItem('parish_portal_token');
+                const endpoint = `/members/${this.memberForm.id}/certificates/${certificateType}/download`;
+                const url = apiConfig.apiUrl + endpoint;
+                
+                // Create a temporary link to download the file
+                const link = document.createElement('a');
+                link.href = url;
+                link.style.display = 'none';
+                link.target = '_blank';
+                
+                // Add authorization header by making a request and creating blob URL
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', url, true);
+                xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+                xhr.responseType = 'blob';
+                
+                xhr.onload = () => {
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        const blob = xhr.response;
+                        const downloadUrl = window.URL.createObjectURL(blob);
+                        
+                        link.href = downloadUrl;
+                        link.download = `${this.formatCertificateType(certificateType)}_Certificate.pdf`;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                        // Clean up the object URL
+                        setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 100);
+                    } else {
+                        this.showMessage('error', 'Failed to download certificate.');
+                    }
+                };
+                
+                xhr.onerror = () => {
+                    this.showMessage('error', 'Network error occurred while downloading certificate.');
+                };
+                
+                xhr.send();
+            });
+        },
+        
+        // Remove certificate
+        removeCertificate(certificateType) {
+            if (!this.memberForm.id) {
+                this.showMessage('error', 'No member selected.');
+                return;
+            }
+            
+            if (!confirm(`Are you sure you want to remove the ${this.formatCertificateType(certificateType)} certificate?`)) {
+                return;
+            }
+            
+            console.log(`=== REMOVE CERTIFICATE: ${certificateType} ===`);
+            
+            this.loading = true;
+            
+            const endpoint = `/members/${this.memberForm.id}/certificates/${certificateType}`;
+            
+            this.makeApiRequest(endpoint, null, 'DELETE', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    console.log('Remove certificate error:', error);
+                    this.showMessage('error', error.message || 'Failed to remove certificate.');
+                    return;
+                }
+                
+                console.log('Remove certificate response:', response);
+                
+                // Update certificate exists flag
+                this.memberForm[certificateType + '_certificate_exists'] = false;
+                
+                this.showMessage('success', `${this.formatCertificateType(certificateType)} certificate removed successfully.`);
+            });
+        },
+        
+        // Format certificate type for display
+        formatCertificateType(certificateType) {
+            switch (certificateType) {
+                case 'baptism':
+                    return 'Baptism';
+                case 'first_communion':
+                    return 'First Communion';
+                case 'confirmation':
+                    return 'Confirmation';
+                default:
+                    return certificateType;
+            }
+        },
+        
+        // Date formatting utility to handle timezone issues
+        formatDateForInput(dateValue) {
+            if (!dateValue) return '';
+            
+            // If it's already in YYYY-MM-DD format, return as is
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+                return dateValue;
+            }
+            
+            // If it's an ISO string (with timezone), extract just the date part
+            if (typeof dateValue === 'string' && dateValue.includes('T')) {
+                return dateValue.split('T')[0];
+            }
+            
+            // If it's a Date object, format it
+            if (dateValue instanceof Date) {
+                const year = dateValue.getFullYear();
+                const month = String(dateValue.getMonth() + 1).padStart(2, '0');
+                const day = String(dateValue.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+            
+            // Try to parse as date and format
+            try {
+                const date = new Date(dateValue);
+                if (!isNaN(date.getTime())) {
+                    const year = date.getFullYear();
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const day = String(date.getDate()).padStart(2, '0');
+                    return `${year}-${month}-${day}`;
+                }
+            } catch (e) {
+                console.warn('Failed to parse date:', dateValue, e);
+            }
+            
+            return '';
+        },
+        
+        // Format date for display (can be customized for locale)
+        formatDateForDisplay(dateValue) {
+            if (!dateValue) return '';
+            
+            try {
+                // Parse the date (handling both ISO strings and simple dates)
+                let date;
+                if (typeof dateValue === 'string' && dateValue.includes('T')) {
+                    // ISO string - extract date part and parse as local date
+                    const datePart = dateValue.split('T')[0];
+                    const [year, month, day] = datePart.split('-');
+                    date = new Date(year, month - 1, day); // month is 0-indexed
+                } else if (typeof dateValue === 'string') {
+                    const [year, month, day] = dateValue.split('-');
+                    date = new Date(year, month - 1, day); // month is 0-indexed
+                } else {
+                    date = new Date(dateValue);
+                }
+                
+                if (isNaN(date.getTime())) {
+                    return dateValue; // Return original if can't parse
+                }
+                
+                // Format for display (DD/MM/YYYY format)
+                const day = String(date.getDate()).padStart(2, '0');
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                const year = date.getFullYear();
+                return `${day}/${month}/${year}`;
+            } catch (e) {
+                console.warn('Failed to format date for display:', dateValue, e);
+                return dateValue;
+            }
+        },
+        
+        // Force refresh component state (useful for debugging)
+        refreshComponent() {
+            console.log('Refreshing component state...');
+            // Update reactive login state from localStorage
+            this.loggedIn = this.hasToken();
+            
+            if (this.loggedIn) {
+                this.activeTab = 'dashboard';
+                this.loadDashboard();
+            } else {
+                this.activeTab = 'login';
+                this.dashboard = {
+                    user: null,
+                    household: null,
+                    members: [],
+                    loading: false,
+                    editing: false
+                };
+                this.householdForm = {
+                    name: '',
+                    email: '',
+                    phone: '',
+                    address: ''
+                };
+            }
+        },
+        
+        // Get API configuration (like matthew-connector)
+        getApiConfig(callback) {
+            if (this.apiConfig) {
+                callback(null, this.apiConfig);
+                return;
+            }
+            
+            const xhr = new XMLHttpRequest();
+            const formData = new FormData();
+            formData.append('action', 'parish_portal_get_api_config');
+            formData.append('nonce', parishPortalAjax.nonce);
+            
+            xhr.open('POST', parishPortalAjax.ajaxUrl, true);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            
+            xhr.onreadystatechange = () => {
+                if (xhr.readyState === 4) {
+                    if (xhr.status === 200) {
+                        try {
+                            const responseData = JSON.parse(xhr.responseText);
+                            
+                            if (!responseData.success) {
+                                const error = new Error(responseData.data?.message || 'Failed to load API configuration');
+                                callback(error, null);
+                                return;
+                            }
+                            
+                            this.apiConfig = responseData.data;
+                            console.log('Parish Portal API config loaded:', this.apiConfig);
+                            callback(null, this.apiConfig);
+                        } catch (e) {
+                            console.error('Failed to parse API config response:', e);
+                            callback(new Error('Failed to parse API configuration response'), null);
+                        }
+                    } else {
+                        const error = new Error(`HTTP ${xhr.status}: ${xhr.statusText}`);
+                        callback(error, null);
+                    }
+                }
+            };
+            
+            xhr.onerror = () => {
+                callback(new Error('Network error occurred'), null);
+            };
+            
+            xhr.send(formData);
+        },
+        
+        // Make direct API request to Laravel (like matthew-connector)
+        makeApiRequest(endpoint, data, method = 'POST', callback) {
+            console.log('Parish Portal API Request:', { endpoint, data, method });
+            
+            this.getApiConfig((configError, apiConfig) => {
+                if (configError) {
+                    console.error('Failed to get API config:', configError);
+                    callback(configError, null);
+                    return;
+                }
+                
+                const token = localStorage.getItem('parish_portal_token');
+                const xhr = new XMLHttpRequest();
+                const url = apiConfig.apiUrl + endpoint;
+                
+                console.log('Making direct API request to:', url);
+                
+                xhr.open(method, url, true);
+                xhr.setRequestHeader('Accept', 'application/json');
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                
+                if (token && !endpoint.includes('/login') && !endpoint.includes('/register') && !endpoint.includes('/forgot-password')) {
+                    xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+                }
+                
+                xhr.onreadystatechange = () => {
+                    if (xhr.readyState === 4) {
+                        console.log('Response status:', xhr.status);
+                        
+                        if (xhr.status >= 200 && xhr.status < 300) {
+                            try {
+                                const responseData = JSON.parse(xhr.responseText);
+                                console.log('Response data:', responseData);
+                                callback(null, responseData);
+                            } catch (e) {
+                                console.error('Failed to parse response JSON:', e);
+                                callback(new Error('Failed to parse response'), null);
+                            }
+                        } else {
+                            let errorMessage = `HTTP ${xhr.status}: ${xhr.statusText}`;
+                            try {
+                                const errorData = JSON.parse(xhr.responseText);
+                                errorMessage = errorData.message || errorMessage;
+                            } catch (e) {
+                                // Use default error message
+                            }
+                            callback(new Error(errorMessage), null);
+                        }
+                    }
+                };
+                
+                xhr.onerror = () => {
+                    console.error('Network error occurred');
+                    callback(new Error('Network error occurred'), null);
+                };
+                
+                if (data && method !== 'GET') {
+                    xhr.send(JSON.stringify(data));
+                } else {
+                    xhr.send();
+                }
+            });
+        }
+    };
+    
+    // Store as global component and return
+    window.parishPortalComponent = component;
+    return component;
+}
+
+// Initialize Alpine.js component when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('Parish Portal: Initializing component...');
+    
+    // Wait for Alpine.js to be available
+    const waitForAlpine = setInterval(() => {
+        if (typeof Alpine !== 'undefined') {
+            clearInterval(waitForAlpine);
+            
+            // Initialize the Parish Portal component
+            const component = parishPortalComponent();
+            
+            // Make formatting functions globally available for Alpine expressions
+            window.formatDateForDisplay = component.formatDateForDisplay.bind(component);
+            window.formatDateForInput = component.formatDateForInput.bind(component);
+            
+            console.log('Parish Portal: Component initialized with date formatting');
+        }
+    }, 50);
+});
