@@ -673,6 +673,14 @@ class Parish_Portal {
                 </button>
             </div>
         </form>
+        
+        <div class="parish-portal-login-instructions">
+            <p><strong><?php _e('Need help?', 'parish-portal'); ?></strong></p>
+            <ul>
+                <li><?php _e('If you don\'t have a password at all, you must register, using the "Register" tab.', 'parish-portal'); ?></li>
+                <li><?php _e('If you had a password, and you have forgotten it, use the "Forgot Password" tab.', 'parish-portal'); ?></li>
+            </ul>
+        </div>
         <?php
     }
 
@@ -780,6 +788,7 @@ class Parish_Portal {
                            :disabled="loading">
                 </div>
                 
+                <?php if (false): // ID Number field - set to true to enable ?>
                 <div class="parish-portal-field parish-portal-field-half">
                     <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-id-number"><?php _e('ID Number', 'parish-portal'); ?></label>
                     <input type="text" 
@@ -787,6 +796,7 @@ class Parish_Portal {
                            x-model="<?php echo $form_model; ?>.id_number" 
                            :disabled="loading">
                 </div>
+                <?php endif; ?>
             </div>
         </div>
         
@@ -808,6 +818,7 @@ class Parish_Portal {
             </div>
             
             <div class="parish-portal-field-row">
+                <?php if (false): // Phone Number field - set to true to enable ?>
                 <div class="parish-portal-field parish-portal-field-half">
                     <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-phone"><?php _e('Phone Number', 'parish-portal'); ?></label>
                     <input type="tel" 
@@ -815,8 +826,9 @@ class Parish_Portal {
                            x-model="<?php echo $form_model; ?>.phone" 
                            :disabled="loading">
                 </div>
+                <?php endif; ?>
                 
-                <div class="parish-portal-field parish-portal-field-half">
+                <div class="parish-portal-field <?php echo (false) ? 'parish-portal-field-half' : 'parish-portal-field-full'; ?>">
                     <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
                     <input type="tel" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile" 
@@ -1212,8 +1224,6 @@ class Parish_Portal {
                         <thead>
                             <tr>
                                 <th><?php _e('Name', 'parish-portal'); ?></th>
-                                <th><?php _e('Date of Birth', 'parish-portal'); ?></th>
-                                <th><?php _e('Relationship', 'parish-portal'); ?></th>
                                 <th><?php _e('Actions', 'parish-portal'); ?></th>
                             </tr>
                         </thead>
@@ -1222,12 +1232,6 @@ class Parish_Portal {
                                 <tr>
                                     <td>
                                         <span x-text="member.first_name + ' ' + member.last_name"></span>
-                                    </td>
-                                    <td>
-                                        <span x-text="member.date_of_birth ? formatDateForDisplay(member.date_of_birth) : '<?php _e('Not provided', 'parish-portal'); ?>'"></span>
-                                    </td>
-                                    <td>
-                                        <span x-text="member.relationship || '<?php _e('Not specified', 'parish-portal'); ?>'"></span>
                                     </td>
                                     <td>
                                         <button type="button" 

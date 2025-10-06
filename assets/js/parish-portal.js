@@ -36,7 +36,8 @@ function parishPortal() {
         forms: {
             login: {
                 email: '',
-                password: ''
+                password: '',
+                rememberMe: false
             },
             register: {
                 household_name: '',
@@ -104,6 +105,13 @@ function parishPortal() {
         
         // Configuration from WordPress
         config: window.parishPortalConfig || {},
+        
+        // Password visibility state
+        passwordVisibility: {
+            loginPassword: false,
+            registerPassword: false,
+            registerConfirmPassword: false
+        },
         
         // Initialize component
         init() {
@@ -220,6 +228,19 @@ function parishPortal() {
                 return false;
             }
             return true;
+        },
+        
+        // Password visibility methods
+        togglePasswordVisibility(fieldName) {
+            this.passwordVisibility[fieldName] = !this.passwordVisibility[fieldName];
+        },
+        
+        getPasswordFieldType(fieldName) {
+            return this.passwordVisibility[fieldName] ? 'text' : 'password';
+        },
+        
+        getPasswordToggleIcon(fieldName) {
+            return this.passwordVisibility[fieldName] ? 'dashicons-visibility' : 'dashicons-hidden';
         },
         
         // Submit login form

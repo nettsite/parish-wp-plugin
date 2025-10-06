@@ -256,6 +256,18 @@
     overflow: hidden;
 }
 
+/* Optimized column widths for simplified table */
+.parish-portal-members-table th:nth-child(1),
+.parish-portal-members-table td:nth-child(1) {
+    width: 75%;
+}
+
+.parish-portal-members-table th:nth-child(2),
+.parish-portal-members-table td:nth-child(2) {
+    width: 25%;
+    text-align: center;
+}
+
 .parish-portal-members-table th,
 .parish-portal-members-table td {
     padding: 12px 15px;
@@ -374,12 +386,13 @@
 /* Password wrapper and toggle button */
 .parish-portal-password-wrapper {
     position: relative;
-    display: flex;
-    align-items: center;
+    display: block;
 }
 
 .parish-portal-password-wrapper input {
     padding-right: 45px;
+    width: 100%;
+    display: block;
 }
 
 .parish-portal-password-toggle {
@@ -467,6 +480,36 @@
     color: #666;
     margin-top: 5px;
     line-height: 1.4;
+}
+
+/* Login instructions */
+.parish-portal-login-instructions {
+    margin-top: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.parish-portal-login-instructions p {
+    margin: 0 0 10px 0;
+    color: #333;
+}
+
+.parish-portal-login-instructions ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.parish-portal-login-instructions li {
+    margin-bottom: 8px;
+    color: #666;
+    line-height: 1.4;
+}
+
+.parish-portal-login-instructions li:last-child {
+    margin-bottom: 0;
 }
 
 .parish-portal-messages {
@@ -683,6 +726,12 @@
 
 .parish-portal-field-half {
     flex: 1;
+    margin-bottom: 0;
+}
+
+.parish-portal-field-full {
+    flex: 1;
+    width: 100%;
     margin-bottom: 0;
 }
 
