@@ -611,23 +611,17 @@ class Parish_Portal {
         });
         </script>
         
-        <!-- Emergency logout fallback -->
+        <!-- Fallback logout -->
         <script>
-        // Simple logout function that always works
-        window.emergencyLogout = function() {
-            localStorage.removeItem('parish_portal_token');
-            window.location.reload();
-        };
-        
         // Add click listener to logout button as backup
         document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() {
                 var logoutBtn = document.querySelector('.parish-portal-logout-tab');
                 if (logoutBtn) {
                     logoutBtn.addEventListener('click', function(e) {
-                        console.log('Fallback logout triggered');
                         if (!window.parishPortalComponent) {
-                            window.emergencyLogout();
+                            localStorage.removeItem('parish_portal_token');
+                            window.location.reload();
                         }
                     });
                 }

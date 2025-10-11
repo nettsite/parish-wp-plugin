@@ -2,11 +2,6 @@
  * Parish Portal Alpine.js Component
  */
 
-// Manual logout function for testing/fallback
-window.parishPortalLogout = function() {
-    localStorage.removeItem('parish_portal_token');
-    window.location.reload();
-};
 
 function parishPortal() {
     // Prevent multiple instances
@@ -676,28 +671,19 @@ function parishPortal() {
         
         // Logout user
         logout() {
-            const token = localStorage.getItem('parish_portal_token');
-            
-            // Update reactive login state immediately
-            this.loggedIn = false;
-            
-            // Make API call to logout BEFORE removing token
-            if (token) {
-                this.makeApiRequest('/household/logout', {}, 'POST', (error, response) => {
-                    // Silent logout API call
-                });
-            }
-            
-            // Always clear local storage after API call is initiated
+            // Clear token immediately
             localStorage.removeItem('parish_portal_token');
             
-            // Reset all state immediately
+            // Update state immediately 
+            this.loggedIn = false;
             this.activeTab = 'login';
             this.dashboardTab = 'members';
+            this.isResetMode = false;
+            this.resetToken = null;
             this.clearMessage();
             
-            // Reset forms
-            this.forms.login = { email: '', password: '' };
+            // Reset all forms and data
+            this.forms.login = { email: '', password: '', rememberMe: false };
             this.dashboard = { 
                 user: null,
                 household: null, 
@@ -711,6 +697,14 @@ function parishPortal() {
                 mobile: '',
                 address: ''
             };
+            
+            // Force immediate reactivity update
+            this.forceUpdate();
+            
+            // Double-check DOM state after brief delay
+            setTimeout(() => {
+                this.checkAndFixDOMState();
+            }, 10);
         },
         
         // Check if token exists in localStorage (non-reactive)
@@ -732,9 +726,20 @@ function parishPortal() {
             return this.activeTab;
         },
         
-        // Force Alpine.js to update by incrementing counter
+        // Force Alpine.js to update by incrementing counter and triggering reactivity
         forceUpdate() {
             this.forceUpdateCounter++;
+            
+            // Also trigger reactivity on key state properties by reassigning them
+            const currentLoggedIn = this.loggedIn;
+            const currentActiveTab = this.activeTab;
+            
+            // Brief toggle to trigger Alpine.js watchers
+            this.loggedIn = !currentLoggedIn;
+            this.loggedIn = currentLoggedIn;
+            
+            this.activeTab = currentActiveTab === 'login' ? 'dashboard' : 'login';
+            this.activeTab = currentActiveTab;
         },
         
         // Debug method to check current state
@@ -761,6 +766,38 @@ function parishPortal() {
             localStorage.removeItem('parish_portal_token');
             this.loggedIn = false;
             this.activeTab = 'login';
+            this.forceUpdate();
+        },
+        
+        // Check and fix DOM state if Alpine.js reactivity fails
+        checkAndFixDOMState() {
+            console.log('Checking DOM state for logout...');
+            
+            // Find the elements that should be visible/hidden
+            const loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+            const loggedInSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
+            
+            console.log('Found loggedOutSections:', loggedOutSections.length);
+            console.log('Found loggedInSections:', loggedInSections.length);
+            
+            // If user should be logged out, ensure login sections are visible and dashboard sections are hidden
+            if (!this.loggedIn) {
+                loggedOutSections.forEach(el => {
+                    if (el.style.display === 'none') {
+                        console.log('Showing logged-out section:', el);
+                        el.style.display = 'block';
+                    }
+                });
+                
+                loggedInSections.forEach(el => {
+                    if (el.style.display !== 'none') {
+                        console.log('Hiding logged-in section:', el);
+                        el.style.display = 'none';
+                    }
+                });
+                
+                console.log('DOM state corrected for logout');
+            }
         },
         
         // Load dashboard data
