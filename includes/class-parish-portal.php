@@ -434,6 +434,31 @@ class Parish_Portal {
         <div id="<?php echo esc_attr($unique_id); ?>" class="parish-portal-container <?php echo esc_attr($atts['class']); ?>">
             <?php $this->render_tabbed_interface($unique_id); ?>
         </div>
+        
+        <!-- Early display state normalization to prevent login form hiding issues -->
+        <script>
+        (function() {
+            try {
+                var token = localStorage.getItem('parish_portal_token');
+                var loggedIn = !!token;
+                var loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+                var loggedInSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
+                
+                loggedOutSections.forEach(function(el) {
+                    el.style.display = loggedIn ? 'none' : 'block';
+                });
+                loggedInSections.forEach(function(el) {
+                    el.style.display = loggedIn ? 'block' : 'none';
+                });
+            } catch (e) {
+                // Fallback: ensure login form is visible if there's any error
+                var loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+                loginSections.forEach(function(el) {
+                    el.style.display = 'block';
+                });
+            }
+        })();
+        </script>
         <?php
         
         return ob_get_clean();
@@ -608,6 +633,54 @@ class Parish_Portal {
                     showTab('login');
                 }
             }, 100);
+        });
+        
+        // Handle browser back/forward cache (bfcache) to fix display issues on return visits
+        window.addEventListener('pageshow', function(e) {
+            if (e.persisted) {
+                // Page was restored from bfcache, reconcile state
+                try {
+                    var token = localStorage.getItem('parish_portal_token');
+                    var loggedIn = !!token;
+                    
+                    if (window.parishPortalComponent) {
+                        // Use Alpine component if available
+                        if (window.parishPortalComponent.loggedIn !== loggedIn) {
+                            window.parishPortalComponent.loggedIn = loggedIn;
+                            if (loggedIn) {
+                                window.parishPortalComponent.activeTab = 'dashboard';
+                                window.parishPortalComponent.loadDashboard();
+                            } else {
+                                window.parishPortalComponent.activeTab = 'login';
+                            }
+                        }
+                        window.parishPortalComponent.forceUpdate?.();
+                        window.parishPortalComponent.checkAndFixDOMState?.();
+                    } else {
+                        // Fallback without Alpine component
+                        var loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+                        var loggedInSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
+                        
+                        loggedOutSections.forEach(function(el) {
+                            el.style.display = loggedIn ? 'none' : 'block';
+                        });
+                        loggedInSections.forEach(function(el) {
+                            el.style.display = loggedIn ? 'block' : 'none';
+                        });
+                        
+                        if (!loggedIn) {
+                            showTab('login');
+                        }
+                    }
+                } catch (error) {
+                    // If anything fails, ensure login form is visible
+                    var loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
+                    loginSections.forEach(function(el) {
+                        el.style.display = 'block';
+                    });
+                    showTab('login');
+                }
+            }
         });
         </script>
         

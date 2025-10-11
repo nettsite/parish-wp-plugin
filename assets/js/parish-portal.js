@@ -169,6 +169,12 @@ function parishPortal() {
                 this.activeTab = 'dashboard';
                 this.loadDashboard();
             }
+            
+            // Ensure display state is correct after Alpine initialization
+            // This fixes issues with bfcache and return visits
+            this.$nextTick(() => {
+                this.checkAndFixDOMState();
+            });
         },
         
         // Switch between tabs
@@ -771,7 +777,7 @@ function parishPortal() {
         
         // Check and fix DOM state if Alpine.js reactivity fails
         checkAndFixDOMState() {
-            console.log('Checking DOM state for logout...');
+            console.log('Checking DOM state - loggedIn:', this.loggedIn, 'activeTab:', this.activeTab);
             
             // Find the elements that should be visible/hidden
             const loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
@@ -780,8 +786,9 @@ function parishPortal() {
             console.log('Found loggedOutSections:', loggedOutSections.length);
             console.log('Found loggedInSections:', loggedInSections.length);
             
-            // If user should be logged out, ensure login sections are visible and dashboard sections are hidden
+            // Fix display state based on current login status
             if (!this.loggedIn) {
+                // User should be logged out - show login sections, hide dashboard sections
                 loggedOutSections.forEach(el => {
                     if (el.style.display === 'none') {
                         console.log('Showing logged-out section:', el);
@@ -796,7 +803,24 @@ function parishPortal() {
                     }
                 });
                 
-                console.log('DOM state corrected for logout');
+                console.log('DOM state corrected for logged-out user');
+            } else {
+                // User should be logged in - show dashboard sections, hide login sections
+                loggedOutSections.forEach(el => {
+                    if (el.style.display !== 'none') {
+                        console.log('Hiding logged-out section:', el);
+                        el.style.display = 'none';
+                    }
+                });
+                
+                loggedInSections.forEach(el => {
+                    if (el.style.display === 'none') {
+                        console.log('Showing logged-in section:', el);
+                        el.style.display = 'block';
+                    }
+                });
+                
+                console.log('DOM state corrected for logged-in user');
             }
         },
         
