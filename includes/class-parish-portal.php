@@ -467,14 +467,29 @@ class Parish_Portal {
                         <span class="dashicons dashicons-plus-alt"></span>
                         <?php _e('Register', 'parish-portal'); ?>
                     </button>
-                    <button type="button" 
-                            class="parish-portal-tab" 
-                            :class="{ 'active': activeTab === 'forgot-password' }"
-                            @click="switchTab('forgot-password')"
-                            onclick="if(!window.Alpine) { showTab('forgot-password'); }">
-                        <span class="dashicons dashicons-unlock"></span>
-                        <?php _e('Forgot Password', 'parish-portal'); ?>
-                    </button>
+                    <!-- Forgot Password tab (shown when NOT in reset mode) -->
+                    <template x-if="!isResetMode">
+                        <button type="button" 
+                                class="parish-portal-tab" 
+                                :class="{ 'active': activeTab === 'forgot-password' }"
+                                @click="switchTab('forgot-password')"
+                                onclick="if(!window.Alpine) { showTab('forgot-password'); }">
+                            <span class="dashicons dashicons-unlock"></span>
+                            <?php _e('Forgot Password', 'parish-portal'); ?>
+                        </button>
+                    </template>
+                    
+                    <!-- Reset Password tab (shown only when in reset mode) -->
+                    <template x-if="isResetMode">
+                        <button type="button" 
+                                class="parish-portal-tab" 
+                                :class="{ 'active': activeTab === 'reset-password' }"
+                                @click="switchTab('reset-password')"
+                                onclick="if(!window.Alpine) { showTab('reset-password'); }">
+                            <span class="dashicons dashicons-admin-network"></span>
+                            <?php _e('Reset Password', 'parish-portal'); ?>
+                        </button>
+                    </template>
                 </div>
                 
                 <!-- Dashboard tabs (shown when logged in - REPLACES login/register tabs) -->
@@ -519,11 +534,23 @@ class Parish_Portal {
                             <?php $this->render_register_form($unique_id); ?>
                         </div>
                         
-                        <div class="parish-portal-tab-content" 
-                             :class="{ 'active': activeTab === 'forgot-password' }" 
-                             x-show="activeTab === 'forgot-password'">
-                            <?php $this->render_forgot_password_form($unique_id); ?>
-                        </div>
+                        <!-- Forgot Password content (shown when NOT in reset mode) -->
+                        <template x-if="!isResetMode">
+                            <div class="parish-portal-tab-content" 
+                                 :class="{ 'active': activeTab === 'forgot-password' }" 
+                                 x-show="activeTab === 'forgot-password'">
+                                <?php $this->render_forgot_password_form($unique_id); ?>
+                            </div>
+                        </template>
+                        
+                        <!-- Reset Password content (shown only when in reset mode) -->
+                        <template x-if="isResetMode">
+                            <div class="parish-portal-tab-content" 
+                                 :class="{ 'active': activeTab === 'reset-password' }" 
+                                 x-show="activeTab === 'reset-password'">
+                                <?php $this->render_reset_password_form($unique_id); ?>
+                            </div>
+                        </template>
                     </div>
                 </template>
                 
@@ -642,12 +669,13 @@ class Parish_Portal {
         ?>
         <form class="parish-portal-form" @submit.prevent="submitLogin()">
             <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-login-email"><?php _e('Email Address', 'parish-portal'); ?></label>
-                <input type="email" 
+                <label for="<?php echo esc_attr($unique_id); ?>-login-email"><?php _e('Email or Cell Number', 'parish-portal'); ?></label>
+                <input type="text" 
                        id="<?php echo esc_attr($unique_id); ?>-login-email" 
                        x-model="forms.login.email" 
                        required 
-                       :disabled="loading">
+                       :disabled="loading"
+                       placeholder="<?php _e('Enter your email address or mobile number', 'parish-portal'); ?>">
             </div>
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-login-password"><?php _e('Password', 'parish-portal'); ?></label>
@@ -1192,6 +1220,13 @@ class Parish_Portal {
      */
     private function render_forgot_password_form($unique_id) {
         ?>
+        <div class="parish-portal-forgot-password-info">
+            <div class="parish-portal-info-box parish-portal-info-warning">
+                <p><strong><?php _e('Mobile-Only Users:', 'parish-portal'); ?></strong></p>
+                <p><?php _e('If you registered using only a mobile phone number (no email address), please contact the parish office directly for password recovery assistance. We cannot send password reset links to mobile numbers at this time.', 'parish-portal'); ?></p>
+            </div>
+        </div>
+        
         <form class="parish-portal-form" @submit.prevent="submitForgotPassword()">
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-forgot-email"><?php _e('Email Address', 'parish-portal'); ?></label>
@@ -1209,6 +1244,81 @@ class Parish_Portal {
                     <span x-show="!loading"><?php _e('Send Reset Link', 'parish-portal'); ?></span>
                     <span x-show="loading" class="parish-portal-spinner"></span>
                     <span x-show="loading"><?php _e('Sending...', 'parish-portal'); ?></span>
+                </button>
+            </div>
+        </form>
+        <?php
+    }
+    
+    /**
+     * Render reset password form
+     *
+     * @param string $unique_id Unique container ID
+     */
+    private function render_reset_password_form($unique_id) {
+        ?>
+        <form class="parish-portal-form" @submit.prevent="submitResetPassword()">
+            <!-- Hidden email field -->
+            <input type="hidden" x-model="forms.resetPassword.email">
+            
+            <div class="parish-portal-info-box parish-portal-info-info">
+                <p><?php _e('Please enter your new password below. This password will replace your current password.', 'parish-portal'); ?></p>
+            </div>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-reset-password">
+                    <?php _e('New Password', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
+                <div class="parish-portal-password-wrapper">
+                    <input :type="getPasswordFieldType('resetNewPassword')" 
+                           id="<?php echo esc_attr($unique_id); ?>-reset-password" 
+                           x-model="forms.resetPassword.password" 
+                           required 
+                           :disabled="loading">
+                    <button type="button" 
+                            class="parish-portal-password-toggle" 
+                            @click="togglePasswordVisibility('resetNewPassword')"
+                            :disabled="loading"
+                            :title="passwordVisibility.resetNewPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
+                        <span class="dashicons" :class="getPasswordToggleIcon('resetNewPassword')"></span>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="parish-portal-field">
+                <label for="<?php echo esc_attr($unique_id); ?>-reset-password-confirm">
+                    <?php _e('Confirm New Password', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
+                <div class="parish-portal-password-wrapper">
+                    <input :type="getPasswordFieldType('resetConfirmPassword')" 
+                           id="<?php echo esc_attr($unique_id); ?>-reset-password-confirm" 
+                           x-model="forms.resetPassword.password_confirmation" 
+                           required 
+                           :disabled="loading">
+                    <button type="button" 
+                            class="parish-portal-password-toggle" 
+                            @click="togglePasswordVisibility('resetConfirmPassword')"
+                            :disabled="loading"
+                            :title="passwordVisibility.resetConfirmPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
+                        <span class="dashicons" :class="getPasswordToggleIcon('resetConfirmPassword')"></span>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="parish-portal-actions">
+                <button type="submit" 
+                        class="parish-portal-submit" 
+                        :disabled="loading">
+                    <span x-show="!loading"><?php _e('Reset Password', 'parish-portal'); ?></span>
+                    <span x-show="loading" class="parish-portal-spinner"></span>
+                    <span x-show="loading"><?php _e('Resetting...', 'parish-portal'); ?></span>
+                </button>
+                
+                <button type="button" 
+                        class="parish-portal-submit parish-portal-secondary" 
+                        @click="cancelReset()"
+                        :disabled="loading">
+                    <?php _e('Cancel', 'parish-portal'); ?>
                 </button>
             </div>
         </form>
@@ -1339,10 +1449,10 @@ class Parish_Portal {
                 </div>
                 
                 <div class="parish-portal-field">
-                    <label for="<?php echo esc_attr($unique_id); ?>-household-phone"><?php _e('Phone Number', 'parish-portal'); ?></label>
+                    <label for="<?php echo esc_attr($unique_id); ?>-household-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
                     <input type="tel" 
-                           id="<?php echo esc_attr($unique_id); ?>-household-phone" 
-                           x-model="householdForm.phone" 
+                           id="<?php echo esc_attr($unique_id); ?>-household-mobile" 
+                           x-model="householdForm.mobile" 
                            :disabled="loading">
                 </div>
                 

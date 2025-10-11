@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Parish Portal
  * Description: Parish registration and household management system connector
- * Version: 2.0.0
+ * Version: 2.0.3
  * Author: NettSite
  * Requires at least: 6.0
  * Requires PHP: 8.2
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('PARISH_PORTAL_VERSION', '2.0.1' . (WP_DEBUG ? time() : ''));
+define('PARISH_PORTAL_VERSION', '2.0.3' . (WP_DEBUG ? time() : ''));
 define('PARISH_PORTAL_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PARISH_PORTAL_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PARISH_PORTAL_DEFAULT_WELCOME_MESSAGE', 'Thank you for registering! Please go ahead and add any other members of your household.');

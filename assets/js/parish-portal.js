@@ -24,6 +24,8 @@ function parishPortal() {
         loading: false,
         loggedIn: false, // Reactive login state
         forceUpdateCounter: 0, // Used to force Alpine.js updates
+        isResetMode: false, // Whether we're in password reset mode
+        resetToken: null, // Password reset token from URL
         message: {
             text: '',
             type: ''
@@ -74,6 +76,12 @@ function parishPortal() {
             },
             forgotPassword: {
                 email: ''
+            },
+            resetPassword: {
+                token: '',
+                email: '',
+                password: '',
+                password_confirmation: ''
             }
         },
         
@@ -90,7 +98,7 @@ function parishPortal() {
         householdForm: {
             name: '',
             email: '',
-            phone: '',
+            mobile: '',
             address: ''
         },
         
@@ -137,7 +145,9 @@ function parishPortal() {
         passwordVisibility: {
             loginPassword: false,
             registerPassword: false,
-            registerConfirmPassword: false
+            registerConfirmPassword: false,
+            resetNewPassword: false,
+            resetConfirmPassword: false
         },
         
         // Initialize component
@@ -164,6 +174,9 @@ function parishPortal() {
             // Add a small delay to let DOM settle
             setTimeout(() => {
                 console.log('Checking login status after DOM settle...');
+                // Check for password reset parameters in URL
+                this.checkForPasswordReset();
+                
                 // Check if user is already logged in
                 if (this.loggedIn) {
                     console.log('User is logged in, switching to dashboard');
@@ -177,6 +190,12 @@ function parishPortal() {
         
         // Switch between tabs
         switchTab(tab) {
+            // Prevent access to reset-password tab without valid token
+            if (tab === 'reset-password' && !this.isResetMode) {
+                console.warn('Attempted to access reset-password tab without valid token');
+                return;
+            }
+            
             this.activeTab = tab;
             this.clearMessage();
             
@@ -223,6 +242,17 @@ function parishPortal() {
                 this.showMessage('error', 'Please fill in all fields.');
                 return false;
             }
+            
+            // Validate email or mobile format
+            const emailOrMobile = this.forms.login.email.trim();
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            const mobileRegex = /^[\+]?[0-9\s\-\(\)]{7,15}$/;
+            
+            if (!emailRegex.test(emailOrMobile) && !mobileRegex.test(emailOrMobile)) {
+                this.showMessage('error', 'Please enter a valid email address or mobile number.');
+                return false;
+            }
+            
             return true;
         },
         
@@ -495,7 +525,8 @@ function parishPortal() {
             this.clearMessage();
             
             this.makeApiRequest('/household/forgot-password', {
-                email: this.forms.forgotPassword.email
+                email: this.forms.forgotPassword.email,
+                reset_url: window.location.origin + window.location.pathname
             }, 'POST', (error, response) => {
                 this.loading = false;
                 
@@ -509,6 +540,175 @@ function parishPortal() {
                 // Reset form
                 this.forms.forgotPassword.email = '';
             });
+        },
+        
+        // Check for password reset parameters in URL
+        checkForPasswordReset() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token');
+            
+            console.log('Checking URL parameters...');
+            console.log('URL search:', window.location.search);
+            console.log('Token found:', token);
+            
+            if (token) {
+                console.log('Password reset token detected in URL:', token);
+                this.validateResetToken(token);
+            } else {
+                console.log('No token found in URL');
+            }
+        },
+        
+        // Validate reset token with backend
+        validateResetToken(token) {
+            console.log('=== VALIDATING RESET TOKEN ===');
+            this.loading = true;
+            
+            this.makeApiRequest('/household/validate-reset-token', {
+                token: token
+            }, 'POST', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    console.error('Token validation failed:', error);
+                    this.showMessage('error', error.message || 'Invalid or expired reset token.');
+                    return;
+                }
+                
+                if (response.success) {
+                    console.log('Token validation successful:', response.data);
+                    
+                    // Activate reset mode
+                    this.isResetMode = true;
+                    this.resetToken = token;
+                    this.activeTab = 'reset-password';
+                    
+                    // Populate reset form with validated email
+                    this.forms.resetPassword = {
+                        token: token,
+                        email: response.data.email,
+                        password: '',
+                        password_confirmation: ''
+                    };
+                    
+                    console.log('Reset mode activated for email:', response.data.email);
+                } else {
+                    console.error('Token validation failed:', response.message);
+                    this.showMessage('error', response.message || 'Invalid or expired reset token.');
+                }
+            });
+        },
+        
+        // Validate reset password form
+        validateResetPassword() {
+            const form = this.forms.resetPassword;
+            
+            if (!form.token || !form.email || !form.password || !form.password_confirmation) {
+                this.showMessage('error', 'Please fill in all required fields.');
+                return false;
+            }
+            
+            if (form.password !== form.password_confirmation) {
+                this.showMessage('error', 'Passwords do not match.');
+                return false;
+            }
+            
+            if (form.password.length < 8) {
+                this.showMessage('error', 'Password must be at least 8 characters long.');
+                return false;
+            }
+            
+            return true;
+        },
+        
+        // Submit reset password form
+        submitResetPassword() {
+            if (!this.validateResetPassword()) return;
+            
+            this.loading = true;
+            this.clearMessage();
+            
+            console.log('=== PASSWORD RESET ATTEMPT ===');
+            console.log('Token:', this.forms.resetPassword.token);
+            console.log('Email:', this.forms.resetPassword.email);
+            
+            this.makeApiRequest('/household/reset-password', {
+                token: this.forms.resetPassword.token,
+                email: this.forms.resetPassword.email,
+                password: this.forms.resetPassword.password,
+                password_confirmation: this.forms.resetPassword.password_confirmation
+            }, 'POST', (error, response) => {
+                this.loading = false;
+                
+                if (error) {
+                    this.showMessage('error', error.message || 'Password reset failed. Please try again.');
+                    return;
+                }
+                
+                console.log('=== PASSWORD RESET SUCCESS ===');
+                console.log('Response:', response);
+                
+                // Check if we received a login token
+                const token = response.data?.token || response.token;
+                
+                if (token) {
+                    console.log('Auto-login token received:', token);
+                    
+                    // Store token and log in automatically
+                    localStorage.setItem('parish_portal_token', token);
+                    
+                    // Update reactive login state
+                    this.loggedIn = true;
+                    
+                    // Force Alpine.js to update
+                    this.forceUpdate();
+                    
+                    this.showMessage('success', 'Password has been reset successfully! You are now logged in.');
+                    
+                    // Reset form and exit reset mode, then switch to dashboard
+                    setTimeout(() => {
+                        this.cancelReset();
+                        this.activeTab = 'dashboard';
+                        this.dashboardTab = 'members';
+                        
+                        // Load dashboard data
+                        setTimeout(() => {
+                            this.loadDashboard();
+                        }, 100);
+                    }, 2000);
+                } else {
+                    // Fallback if no token provided
+                    this.showMessage('success', 'Password has been reset successfully! You can now log in with your new password.');
+                    
+                    // Reset form and exit reset mode
+                    setTimeout(() => {
+                        this.cancelReset();
+                    }, 3000);
+                }
+            });
+        },
+        
+        // Cancel password reset and return to login
+        cancelReset() {
+            this.isResetMode = false;
+            this.resetToken = null;
+            this.activeTab = 'login';
+            
+            // Reset form
+            this.forms.resetPassword = {
+                token: '',
+                email: '',
+                password: '',
+                password_confirmation: ''
+            };
+            
+            // Clear URL parameters
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+            
+            this.clearMessage();
+            console.log('Reset mode cancelled, returned to login');
         },
         
         // Logout user
@@ -559,7 +759,7 @@ function parishPortal() {
             this.householdForm = {
                 name: '',
                 email: '',
-                phone: '',
+                mobile: '',
                 address: ''
             };
             
@@ -701,7 +901,7 @@ function parishPortal() {
                 this.householdForm = {
                     name: householdData.household_name || householdData.name || '',
                     email: householdData.email || '',
-                    phone: householdData.phone || '',
+                    mobile: householdData.mobile || '',
                     address: householdData.address || ''
                 };
                 
@@ -745,7 +945,7 @@ function parishPortal() {
             this.makeApiRequest('/household', {
                 name: this.householdForm.name,
                 email: this.householdForm.email,
-                phone: this.householdForm.phone,
+                mobile: this.householdForm.mobile,
                 address: this.householdForm.address
             }, 'PUT', (error, response) => {
                 this.loading = false;
@@ -767,7 +967,7 @@ function parishPortal() {
                 this.householdForm = {
                     name: updatedHouseholdData.household_name || updatedHouseholdData.name || this.householdForm.name,
                     email: updatedHouseholdData.email || this.householdForm.email,
-                    phone: updatedHouseholdData.phone || this.householdForm.phone,
+                    mobile: updatedHouseholdData.mobile || this.householdForm.mobile,
                     address: updatedHouseholdData.address || this.householdForm.address
                 };
                 
@@ -1363,7 +1563,7 @@ function parishPortal() {
                 this.householdForm = {
                     name: '',
                     email: '',
-                    phone: '',
+                    mobile: '',
                     address: ''
                 };
             }
