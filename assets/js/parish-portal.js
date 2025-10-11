@@ -4,7 +4,6 @@
 
 // Manual logout function for testing/fallback
 window.parishPortalLogout = function() {
-    console.log('Manual logout called');
     localStorage.removeItem('parish_portal_token');
     window.location.reload();
 };
@@ -12,7 +11,6 @@ window.parishPortalLogout = function() {
 function parishPortal() {
     // Prevent multiple instances
     if (window.parishPortalComponent) {
-        console.log('Parish Portal component already exists, returning existing instance');
         return window.parishPortalComponent;
     }
     
@@ -33,6 +31,7 @@ function parishPortal() {
         
         // API configuration cache
         apiConfig: null,
+        _cachedApiConfig: null,
         
         // Form data
         forms: {
@@ -154,14 +153,10 @@ function parishPortal() {
         init() {
             // Prevent double initialization
             if (this.initialized) {
-                console.log('Parish Portal init called on already initialized component');
                 return;
             }
             
             this.initialized = true;
-            
-            // Component is ready
-            console.log('Parish Portal initialized', this.config);
             
             // Make component globally accessible for debugging/fallback
             if (!window.parishPortalComponent) {
@@ -171,28 +166,20 @@ function parishPortal() {
             // Set initial login state
             this.loggedIn = this.hasToken();
             
-            // Add a small delay to let DOM settle
-            setTimeout(() => {
-                console.log('Checking login status after DOM settle...');
-                // Check for password reset parameters in URL
-                this.checkForPasswordReset();
-                
-                // Check if user is already logged in
-                if (this.loggedIn) {
-                    console.log('User is logged in, switching to dashboard');
-                    this.activeTab = 'dashboard';
-                    this.loadDashboard();
-                } else {
-                    console.log('User not logged in, staying on login tab');
-                }
-            }, 100);
+            // Check for password reset parameters in URL
+            this.checkForPasswordReset();
+            
+            // Check if user is already logged in
+            if (this.loggedIn) {
+                this.activeTab = 'dashboard';
+                this.loadDashboard();
+            }
         },
         
         // Switch between tabs
         switchTab(tab) {
             // Prevent access to reset-password tab without valid token
             if (tab === 'reset-password' && !this.isResetMode) {
-                console.warn('Attempted to access reset-password tab without valid token');
                 return;
             }
             
@@ -204,7 +191,7 @@ function parishPortal() {
                 this.dashboardTab = 'members';
                 // Load dashboard data if switching to dashboard and logged in
                 if (this.loggedIn) {
-                    setTimeout(() => this.loadDashboard(), 10);
+                    this.loadDashboard();
                 }
             }
         },
@@ -320,9 +307,6 @@ function parishPortal() {
             this.loading = true;
             this.clearMessage();
             
-            console.log('=== LOGIN ATTEMPT ===');
-            console.log('Email:', this.forms.login.email);
-            console.log('Password length:', this.forms.login.password.length);
             
             this.makeApiRequest('/household/login', {
                 email: this.forms.login.email,
@@ -335,50 +319,29 @@ function parishPortal() {
                     return;
                 }
                 
-                console.log('=== LOGIN RESPONSE ANALYSIS ===');
-                console.log('Full response:', response);
-                console.log('response.success:', response.success);
-                console.log('response.message:', response.message);
-                console.log('response.data:', response.data);
-                
                 // Check for token in multiple possible locations
                 const token = response.data?.token || response.token || response.data?.access_token;
-                console.log('Extracted token:', token);
-                console.log('Token type:', typeof token);
                 
                 if (token) {
                     // Store token
                     localStorage.setItem('parish_portal_token', token);
-                    console.log('Token stored:', token);
                     
                     // Update reactive login state
                     this.loggedIn = true;
                     
-                    // Force Alpine.js to update
-                    this.forceUpdate();
-                    
                     this.showMessage('success', this.config.messages?.loginSuccess || 'Login successful!');
                     
                     // Switch to dashboard and load data
-                    console.log('Switching to dashboard after login');
                     this.activeTab = 'dashboard';
                     this.dashboardTab = 'members';
                     
-                    // Use setTimeout to ensure Alpine.js has time to update the UI
-                    setTimeout(() => {
-                        this.loadDashboard();
-                        
-                        // Clear success message after a short delay
-                        setTimeout(() => {
-                            this.clearMessage();
-                        }, 2000);
-                    }, 50);
-                } else {
-                    console.log('=== NO TOKEN FOUND ===');
-                    console.log('response.success:', response.success);
-                    console.log('response.message:', response.message);
-                    console.log('Full response structure:', JSON.stringify(response, null, 2));
+                    this.loadDashboard();
                     
+                    // Clear success message after a short delay
+                    setTimeout(() => {
+                        this.clearMessage();
+                    }, 3000);
+                } else {
                     // Show appropriate error message based on response
                     if (response.success === false) {
                         this.showMessage('error', response.message || 'Login failed. Please check your credentials.');
@@ -713,39 +676,25 @@ function parishPortal() {
         
         // Logout user
         logout() {
-            console.log('=== LOGOUT PROCESS STARTING ===');
             const token = localStorage.getItem('parish_portal_token');
-            console.log('Token before logout:', token);
-            console.log('loggedIn state before logout:', this.loggedIn);
             
             // Update reactive login state immediately
             this.loggedIn = false;
-            console.log('loggedIn state set to false:', this.loggedIn);
             
             // Make API call to logout BEFORE removing token
             if (token) {
                 this.makeApiRequest('/household/logout', {}, 'POST', (error, response) => {
-                    if (error) {
-                        console.warn('Logout API call failed:', error.message);
-                    }
-                    console.log('Logout API call completed');
+                    // Silent logout API call
                 });
             }
             
             // Always clear local storage after API call is initiated
             localStorage.removeItem('parish_portal_token');
-            console.log('Token removed from localStorage');
-            
-            // Force Alpine.js to update
-            this.forceUpdate();
             
             // Reset all state immediately
             this.activeTab = 'login';
             this.dashboardTab = 'members';
             this.clearMessage();
-            
-            console.log('activeTab set to:', this.activeTab);
-            console.log('dashboardTab set to:', this.dashboardTab);
             
             // Reset forms
             this.forms.login = { email: '', password: '' };
@@ -762,28 +711,6 @@ function parishPortal() {
                 mobile: '',
                 address: ''
             };
-            
-            console.log('All forms and dashboard data reset');
-            
-            // Try multiple approaches to trigger Alpine.js reactivity
-            setTimeout(() => {
-                console.log('=== TIMEOUT REACTIVITY CHECK ===');
-                console.log('loggedIn after timeout:', this.loggedIn);
-                console.log('activeTab after timeout:', this.activeTab);
-                
-                // Force another update
-                this.forceUpdate();
-                
-                // Try to trigger Alpine.js $nextTick if available
-                if (this.$nextTick) {
-                    this.$nextTick(() => {
-                        console.log('Inside $nextTick after logout');
-                        this.forceUpdate();
-                    });
-                }
-            }, 10);
-            
-            console.log('=== LOGOUT PROCESS COMPLETED ===');
         },
         
         // Check if token exists in localStorage (non-reactive)
@@ -808,20 +735,6 @@ function parishPortal() {
         // Force Alpine.js to update by incrementing counter
         forceUpdate() {
             this.forceUpdateCounter++;
-            console.log('Forced update:', this.forceUpdateCounter);
-            
-            // Also try to trigger reactivity on key properties
-            const currentLoggedIn = this.loggedIn;
-            const currentActiveTab = this.activeTab;
-            
-            // Force reactivity by reassigning
-            this.loggedIn = !currentLoggedIn;
-            this.loggedIn = currentLoggedIn;
-            
-            this.activeTab = currentActiveTab === 'login' ? 'register' : 'login';
-            this.activeTab = currentActiveTab;
-            
-            console.log('Force update - loggedIn:', this.loggedIn, 'activeTab:', this.activeTab);
         },
         
         // Debug method to check current state
@@ -843,37 +756,11 @@ function parishPortal() {
             };
         },
         
-        // Emergency logout with direct DOM manipulation
+        // Emergency logout fallback
         emergencyLogout() {
-            console.log('=== EMERGENCY LOGOUT ===');
-            
-            // Clear localStorage
             localStorage.removeItem('parish_portal_token');
-            
-            // Update component state
             this.loggedIn = false;
             this.activeTab = 'login';
-            this.forceUpdate();
-            
-            // Direct DOM manipulation as fallback
-            setTimeout(() => {
-                const dashboardSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
-                const loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
-                
-                dashboardSections.forEach(el => {
-                    el.style.display = 'none';
-                    console.log('Hiding dashboard element:', el);
-                });
-                
-                loginSections.forEach(el => {
-                    el.style.display = 'block';
-                    console.log('Showing login element:', el);
-                });
-                
-                console.log('Direct DOM manipulation completed');
-            }, 50);
-            
-            console.log('Emergency logout completed');
         },
         
         // Load dashboard data
@@ -889,13 +776,9 @@ function parishPortal() {
                     return;
                 }
                 
-                console.log('Household API response:', householdResponse);
-                
                 // Handle different response formats: {household: {...}}, {data: {...}}, or direct {...}
                 const householdData = householdResponse.household || householdResponse.data || householdResponse;
                 this.dashboard.household = householdData;
-                
-                console.log('Extracted household data:', householdData);
                 
                 // Populate household form with current data - check different possible field names
                 this.householdForm = {
@@ -904,8 +787,6 @@ function parishPortal() {
                     mobile: householdData.mobile || '',
                     address: householdData.address || ''
                 };
-                
-                console.log('Household form populated with:', this.householdForm);
                 
                 // Load household members
                 this.makeApiRequest('/household/members', null, 'GET', (error, membersResponse) => {
@@ -916,8 +797,6 @@ function parishPortal() {
                         this.showMessage('error', 'Failed to load members data.');
                         return;
                     }
-                    
-                    console.log('Members API response:', membersResponse);
                     
                     // Handle different response formats: {members: [...]}, {data: [...]}, or direct [...]
                     let membersArray;
@@ -932,7 +811,6 @@ function parishPortal() {
                     }
                     
                     this.dashboard.members = membersArray;
-                    console.log('Members loaded:', this.dashboard.members);
                 });
             });
         },
@@ -1571,24 +1449,27 @@ function parishPortal() {
         
         // Get API configuration from direct config (no AJAX needed)
         getApiConfig(callback) {
+            // Return cached config if available
+            if (this._cachedApiConfig) {
+                callback(null, this._cachedApiConfig);
+                return;
+            }
+            
             if (!this.config || !this.config.apiUrl) {
                 callback(new Error('API URL not configured'), null);
                 return;
             }
             
-            // Use the direct config passed from WordPress
-            const apiConfig = {
+            // Cache the config for future use
+            this._cachedApiConfig = {
                 apiUrl: this.config.apiUrl
             };
             
-            console.log('Parish Portal API config loaded directly:', apiConfig);
-            callback(null, apiConfig);
+            callback(null, this._cachedApiConfig);
         },
         
         // Make direct API request to Laravel (like matthew-connector)
         makeApiRequest(endpoint, data, method = 'POST', callback) {
-            console.log('Parish Portal API Request:', { endpoint, data, method });
-            
             this.getApiConfig((configError, apiConfig) => {
                 if (configError) {
                     console.error('Failed to get API config:', configError);
@@ -1613,8 +1494,6 @@ function parishPortal() {
                     url = baseUrl + '/api' + endpoint;
                 }
                 
-                console.log('Making direct API request to:', url);
-                
                 xhr.open(method, url, true);
                 xhr.setRequestHeader('Accept', 'application/json');
                 xhr.setRequestHeader('Content-Type', 'application/json');
@@ -1625,12 +1504,9 @@ function parishPortal() {
                 
                 xhr.onreadystatechange = () => {
                     if (xhr.readyState === 4) {
-                        console.log('Response status:', xhr.status);
-                        
                         if (xhr.status >= 200 && xhr.status < 300) {
                             try {
                                 const responseData = JSON.parse(xhr.responseText);
-                                console.log('Response data:', responseData);
                                 callback(null, responseData);
                             } catch (e) {
                                 console.error('Failed to parse response JSON:', e);
