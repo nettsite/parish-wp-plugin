@@ -46,12 +46,9 @@ class Parish_Portal {
     private function init_hooks() {
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_init', array($this, 'admin_init'));
-        add_action('wp_enqueue_scripts', array($this, 'enqueue_scripts'));
+        add_action('wp_enqueue_scripts', array($this, 'frontend_enqueue_scripts'));
         add_action('wp_enqueue_scripts', array($this, 'enqueue_styles'));
         add_shortcode('parish-portal', array($this, 'parish_portal_shortcode'));
-        
-        // Include AJAX handler
-        require_once PARISH_PORTAL_PLUGIN_DIR . 'includes/class-parish-portal-ajax.php';
     }
 
     /**
@@ -81,6 +78,16 @@ class Parish_Portal {
                 'default' => ''
             )
         );
+        
+        register_setting(
+            'parish_portal_settings',
+            'parish_portal_welcome_message',
+            array(
+                'type' => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'default' => PARISH_PORTAL_DEFAULT_WELCOME_MESSAGE
+            )
+        );
 
         // Add settings section
         add_settings_section(
@@ -95,6 +102,15 @@ class Parish_Portal {
             'parish_portal_api_url',
             __('API URL', 'parish-portal'),
             array($this, 'api_url_field_callback'),
+            'parish_portal_settings',
+            'parish_portal_api_section'
+        );
+        
+        // Add welcome message field
+        add_settings_field(
+            'parish_portal_welcome_message',
+            __('Welcome Message', 'parish-portal'),
+            array($this, 'welcome_message_field_callback'),
             'parish_portal_settings',
             'parish_portal_api_section'
         );
@@ -123,6 +139,29 @@ class Parish_Portal {
     }
 
     /**
+     * Get configured API URL
+     *
+     * @return string API URL
+     */
+    private function get_api_url() {
+        return get_option('parish_portal_api_url', '');
+    }
+
+    /**
+     * Add defer attribute to Alpine.js script
+     *
+     * @param string $tag Script tag
+     * @param string $handle Script handle
+     * @return string Modified script tag
+     */
+    public function add_defer_attribute($tag, $handle) {
+        if ($handle === 'alpine-js') {
+            return str_replace(' src', ' defer src', $tag);
+        }
+        return $tag;
+    }
+
+    /**
      * API section description
      */
     public function api_section_callback() {
@@ -135,10 +174,23 @@ class Parish_Portal {
     public function api_url_field_callback() {
         $api_url = get_option('parish_portal_api_url', '');
         printf(
-            '<input type="url" id="parish_portal_api_url" name="parish_portal_api_url" value="%s" class="regular-text" placeholder="https://api.example.com" />',
+            '<input type="url" id="parish_portal_api_url" name="parish_portal_api_url" value="%s" class="regular-text" placeholder="https://your-domain.com" />',
             esc_attr($api_url)
         );
-        echo '<p class="description">' . __('Enter the base URL for your parish management API.', 'parish-portal') . '</p>';
+        echo '<p class="description">' . __('Enter the base URL of your Laravel application (without /api). Example: https://your-domain.com', 'parish-portal') . '</p>';
+    }
+
+    /**
+     * Welcome message field callback
+     */
+    public function welcome_message_field_callback() {
+        $welcome_message = get_option('parish_portal_welcome_message', PARISH_PORTAL_DEFAULT_WELCOME_MESSAGE);
+        printf(
+            '<input type="text" id="parish_portal_welcome_message" name="parish_portal_welcome_message" value="%s" class="large-text" placeholder="%s" />',
+            esc_attr($welcome_message),
+            esc_attr(PARISH_PORTAL_DEFAULT_WELCOME_MESSAGE)
+        );
+        echo '<p class="description">' . __('Message displayed to users after successful registration. This message appears briefly before they are taken to their dashboard.', 'parish-portal') . '</p>';
     }
 
     /**
@@ -235,45 +287,6 @@ class Parish_Portal {
             <p><strong><?php _e('Note:', 'parish-portal'); ?></strong> <?php _e('The shortcode will only work properly when the API URL is configured above.', 'parish-portal'); ?></p>
         </div>
         <?php
-    }
-
-    /**
-     * Enqueue frontend scripts
-     */
-    public function enqueue_scripts() {
-        if ((is_page() || is_single()) && has_shortcode(get_post()->post_content, 'parish-portal')) {
-            // Enqueue Alpine.js from CDN
-            wp_enqueue_script(
-                'alpine-js',
-                'https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js',
-                array(),
-                '3.x.x',
-                true
-            );
-
-            // Add defer attribute to Alpine.js
-            add_filter('script_loader_tag', function($tag, $handle) {
-                if ($handle === 'alpine-js') {
-                    return str_replace(' src', ' defer src', $tag);
-                }
-                return $tag;
-            }, 10, 2);
-
-            // Enqueue our custom script
-            wp_enqueue_script(
-                'parish-portal-script',
-                PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
-                array('alpine-js'),
-                PARISH_PORTAL_VERSION,
-                true
-            );
-            
-            // Pass AJAX URL and nonce to JavaScript
-            wp_localize_script('parish-portal-script', 'parishPortalAjax', array(
-                'ajaxUrl' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('parish_portal_nonce')
-            ));
-        }
     }
 
     /**
@@ -376,13 +389,12 @@ class Parish_Portal {
             // Create inline script with API configuration
             $api_config = array(
                 'apiUrl' => $this->get_api_url(),
-                'nonce' => wp_create_nonce('parish_portal_nonce'),
                 'messages' => array(
                     'loading' => __('Loading...', 'parish-portal'),
                     'error' => __('An error occurred. Please try again.', 'parish-portal'),
                     'success' => __('Success!', 'parish-portal'),
                     'loginSuccess' => __('Login successful! Redirecting...', 'parish-portal'),
-                    'registerSuccess' => __('Registration successful! Please check your email.', 'parish-portal'),
+                    'registerSuccess' => get_option('parish_portal_welcome_message', __(PARISH_PORTAL_DEFAULT_WELCOME_MESSAGE, 'parish-portal')),
                     'forgotPasswordSuccess' => __('Password reset link sent to your email.', 'parish-portal')
                 )
             );
@@ -803,6 +815,9 @@ class Parish_Portal {
         <!-- Contact Information Section -->
         <div class="parish-portal-form-section">
             <h5 class="parish-portal-section-title"><?php _e('Contact Information', 'parish-portal'); ?></h5>
+            <?php if ($include_household): ?>
+            <p class="description"><?php _e('Please provide at least one of email address or mobile number for household contact.', 'parish-portal'); ?></p>
+            <?php endif; ?>
             
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-email">
@@ -924,15 +939,23 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <small class="parish-portal-help-text">
-                            <?php _e('Upload a Baptism certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                        </small>
-                        <input type="file" 
-                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-certificate" 
-                               class="parish-portal-certificate-upload" 
-                               accept=".pdf,.jpg,.jpeg,.png"
-                               :disabled="loading"
-                               @change="handleCertificateUpload('baptism', $event)">
+                        <!-- Only show upload section when member has an ID (not when adding new member) -->
+                        <div x-show="<?php echo $form_model; ?>.id">
+                            <small class="parish-portal-help-text">
+                                <?php _e('Upload a Baptism certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                            </small>
+                            <input type="file" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-certificate" 
+                                   class="parish-portal-certificate-upload" 
+                                   accept=".pdf,.jpg,.jpeg,.png"
+                                   :disabled="loading"
+                                   @change="handleCertificateUpload('baptism', $event)">
+                        </div>
+                        
+                        <!-- Show message when adding new member (no ID available) -->
+                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                            <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -997,15 +1020,23 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <small class="parish-portal-help-text">
-                            <?php _e('Upload a First Communion certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                        </small>
-                        <input type="file" 
-                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-certificate" 
-                               class="parish-portal-certificate-upload" 
-                               accept=".pdf,.jpg,.jpeg,.png"
-                               :disabled="loading"
-                               @change="handleCertificateUpload('first_communion', $event)">
+                        <!-- Only show upload section when member has an ID (not when adding new member) -->
+                        <div x-show="<?php echo $form_model; ?>.id">
+                            <small class="parish-portal-help-text">
+                                <?php _e('Upload a First Communion certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                            </small>
+                            <input type="file" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-certificate" 
+                                   class="parish-portal-certificate-upload" 
+                                   accept=".pdf,.jpg,.jpeg,.png"
+                                   :disabled="loading"
+                                   @change="handleCertificateUpload('first_communion', $event)">
+                        </div>
+                        
+                        <!-- Show message when adding new member (no ID available) -->
+                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                            <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1070,15 +1101,23 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <small class="parish-portal-help-text">
-                            <?php _e('Upload a Confirmation certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                        </small>
-                        <input type="file" 
-                               id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-certificate" 
-                               class="parish-portal-certificate-upload" 
-                               accept=".pdf,.jpg,.jpeg,.png"
-                               :disabled="loading"
-                               @change="handleCertificateUpload('confirmation', $event)">
+                        <!-- Only show upload section when member has an ID (not when adding new member) -->
+                        <div x-show="<?php echo $form_model; ?>.id">
+                            <small class="parish-portal-help-text">
+                                <?php _e('Upload a Confirmation certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
+                            </small>
+                            <input type="file" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-certificate" 
+                                   class="parish-portal-certificate-upload" 
+                                   accept=".pdf,.jpg,.jpeg,.png"
+                                   :disabled="loading"
+                                   @change="handleCertificateUpload('confirmation', $event)">
+                        </div>
+                        
+                        <!-- Show message when adding new member (no ID available) -->
+                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                            <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1128,6 +1167,17 @@ class Parish_Portal {
                         <span class="dashicons" :class="getPasswordToggleIcon('registerConfirmPassword')"></span>
                     </button>
                 </div>
+            </div>
+            
+            <div class="parish-portal-field parish-portal-checkbox-field">
+                <label class="parish-portal-checkbox-label">
+                    <input type="checkbox" 
+                           id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-terms" 
+                           x-model="<?php echo $form_model; ?>.terms_accepted" 
+                           required 
+                           :disabled="loading">
+                    <?php _e('I accept the terms and conditions', 'parish-portal'); ?> <span class="required">*</span>
+                </label>
             </div>
         </div>
         <?php endif; ?>
@@ -1368,29 +1418,4 @@ class Parish_Portal {
         <?php
     }
     
-    /**
-     * Add defer attribute to Alpine.js script
-     *
-     * @param string $tag Script tag
-     * @param string $handle Script handle
-     * @return string Modified script tag
-     */
-    public function add_defer_attribute($tag, $handle) {
-        if ('alpine-js' === $handle) {
-            return str_replace('<script ', '<script defer ', $tag);
-        }
-        return $tag;
-    }
-
-    /**
-     * Get API URL
-     *
-     * @return string The configured API URL
-     */
-    public static function get_api_url() {
-        return get_option('parish_portal_api_url', '');
-    }
 }
-
-// Initialize the plugin
-Parish_Portal::get_instance();

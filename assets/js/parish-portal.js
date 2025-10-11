@@ -40,10 +40,37 @@ function parishPortal() {
                 rememberMe: false
             },
             register: {
+                // Household fields
                 household_name: '',
+                address: '',
+                
+                // Member personal information
+                first_name: '',
+                last_name: '',
                 email: '',
+                mobile: '',
+                date_of_birth: '',
+                occupation: '',
+                skills: '',
+                id_number: '',
+                
+                // Sacraments
+                baptised: false,
+                baptism_date: '',
+                baptism_parish: '',
+                first_communion: false,
+                first_communion_date: '',
+                first_communion_parish: '',
+                confirmed: false,
+                confirmation_date: '',
+                confirmation_parish: '',
+                
+                // Authentication
                 password: '',
-                confirm_password: ''
+                confirm_password: '',
+                
+                // Terms acceptance
+                terms_accepted: false
             },
             forgotPassword: {
                 email: ''
@@ -203,8 +230,21 @@ function parishPortal() {
         validateRegister() {
             const form = this.forms.register;
             
-            if (!form.household_name || !form.email || !form.password || !form.confirm_password) {
-                this.showMessage('error', 'Please fill in all fields.');
+            // Check required fields
+            if (!form.household_name || !form.first_name || !form.last_name || !form.password || !form.confirm_password) {
+                this.showMessage('error', 'Please fill in all required fields.');
+                return false;
+            }
+            
+            // Check terms acceptance
+            if (!form.terms_accepted) {
+                this.showMessage('error', 'You must accept the terms and conditions to register.');
+                return false;
+            }
+            
+            // Check household contact - must have at least email or mobile
+            if (!form.email && !form.mobile) {
+                this.showMessage('error', 'The household must have at least one of email or mobile contact.');
                 return false;
             }
             
@@ -326,11 +366,42 @@ function parishPortal() {
             this.loading = true;
             this.clearMessage();
             
-            this.makeApiRequest('/household/register', {
+            this.makeApiRequest('/register', {
+                // Household data
                 household_name: this.forms.register.household_name,
+                household_address: this.forms.register.address,
+                household_email: this.forms.register.email,
+                household_mobile: this.forms.register.mobile,
+                
+                // Member personal information
+                first_name: this.forms.register.first_name,
+                last_name: this.forms.register.last_name,
+                date_of_birth: this.forms.register.date_of_birth || null,
+                occupation: this.forms.register.occupation || null,
+                skills: this.forms.register.skills || null,
+                id_number: this.forms.register.id_number || null,
+                
+                // Contact information (member-specific)
                 email: this.forms.register.email,
+                mobile: this.forms.register.mobile,
+                
+                // Sacramental information (required as booleans)
+                baptised: !!this.forms.register.baptised,
+                baptism_date: this.forms.register.baptism_date || null,
+                baptism_parish: this.forms.register.baptism_parish || null,
+                first_communion: !!this.forms.register.first_communion,
+                first_communion_date: this.forms.register.first_communion_date || null,
+                first_communion_parish: this.forms.register.first_communion_parish || null,
+                confirmed: !!this.forms.register.confirmed,
+                confirmation_date: this.forms.register.confirmation_date || null,
+                confirmation_parish: this.forms.register.confirmation_parish || null,
+                
+                // Authentication
                 password: this.forms.register.password,
-                password_confirmation: this.forms.register.confirm_password
+                password_confirmation: this.forms.register.confirm_password,
+                
+                // Terms acceptance
+                terms_accepted: !!this.forms.register.terms_accepted
             }, 'POST', (error, response) => {
                 this.loading = false;
                 
@@ -339,14 +410,79 @@ function parishPortal() {
                     return;
                 }
                 
-                this.showMessage('success', this.config.messages?.registerSuccess || 'Registration successful! Please check your email.');
+                console.log('=== REGISTRATION SUCCESS ===');
+                console.log('Full response:', response);
+                console.log('response.data:', response.data);
+                
+                // Check for token in the response (should be provided after successful registration)
+                const token = response.data?.token || response.token || response.data?.access_token;
+                console.log('Registration token:', token);
+                
+                if (token) {
+                    // Store token and log in automatically
+                    localStorage.setItem('parish_portal_token', token);
+                    
+                    // Update reactive login state
+                    this.loggedIn = true;
+                    
+                    // Force Alpine.js to update
+                    this.forceUpdate();
+                    
+                    this.showMessage('success', this.config.messages?.registerSuccess || 'Thank you for registering! Please go ahead and add any other members of your household.');
+                    
+                    // Switch to dashboard and load data
+                    console.log('Switching to dashboard after registration');
+                    this.activeTab = 'dashboard';
+                    this.dashboardTab = 'members';
+                    
+                    // Use setTimeout to ensure Alpine.js has time to update the UI
+                    setTimeout(() => {
+                        this.loadDashboard();
+                        
+                        // Clear success message after a short delay
+                        setTimeout(() => {
+                            this.clearMessage();
+                        }, 3000);
+                    }, 50);
+                } else {
+                    // Fallback if no token is provided - should not happen with proper registration
+                    this.showMessage('success', 'Registration successful! You can now log in.');
+                    this.activeTab = 'login';
+                }
                 
                 // Reset form
                 this.forms.register = {
+                    // Household fields
                     household_name: '',
+                    address: '',
+                    
+                    // Member personal information
+                    first_name: '',
+                    last_name: '',
                     email: '',
+                    mobile: '',
+                    date_of_birth: '',
+                    occupation: '',
+                    skills: '',
+                    id_number: '',
+                    
+                    // Sacraments
+                    baptised: false,
+                    baptism_date: '',
+                    baptism_parish: '',
+                    first_communion: false,
+                    first_communion_date: '',
+                    first_communion_parish: '',
+                    confirmed: false,
+                    confirmation_date: '',
+                    confirmation_parish: '',
+                    
+                    // Authentication
                     password: '',
-                    confirm_password: ''
+                    confirm_password: '',
+                    
+                    // Terms acceptance
+                    terms_accepted: false
                 };
             });
         },
@@ -953,7 +1089,17 @@ function parishPortal() {
                 }
                 
                 const token = localStorage.getItem('parish_portal_token');
-                const url = apiConfig.apiUrl + endpoint;
+                
+                // Construct URL with proper API prefix handling (same logic as makeApiRequest)
+                let baseUrl = apiConfig.apiUrl.replace(/\/+$/, ''); // Remove trailing slashes
+                let url;
+                if (baseUrl.includes('/api')) {
+                    // URL already has /api somewhere, use baseUrl + endpoint
+                    url = baseUrl + endpoint;
+                } else {
+                    // URL doesn't have /api, add it
+                    url = baseUrl + '/api' + endpoint;
+                }
                 
                 xhr.open('POST', url, true);
                 xhr.setRequestHeader('Authorization', 'Bearer ' + token);
@@ -1021,7 +1167,17 @@ function parishPortal() {
                 
                 const token = localStorage.getItem('parish_portal_token');
                 const endpoint = `/members/${this.memberForm.id}/certificates/${certificateType}/download`;
-                const url = apiConfig.apiUrl + endpoint;
+                
+                // Construct URL with proper API prefix handling (same logic as makeApiRequest)
+                let baseUrl = apiConfig.apiUrl.replace(/\/+$/, ''); // Remove trailing slashes
+                let url;
+                if (baseUrl.includes('/api')) {
+                    // URL already has /api somewhere, use baseUrl + endpoint
+                    url = baseUrl + endpoint;
+                } else {
+                    // URL doesn't have /api, add it
+                    url = baseUrl + '/api' + endpoint;
+                }
                 
                 // Create a temporary link to download the file
                 const link = document.createElement('a');
@@ -1213,52 +1369,20 @@ function parishPortal() {
             }
         },
         
-        // Get API configuration (like matthew-connector)
+        // Get API configuration from direct config (no AJAX needed)
         getApiConfig(callback) {
-            if (this.apiConfig) {
-                callback(null, this.apiConfig);
+            if (!this.config || !this.config.apiUrl) {
+                callback(new Error('API URL not configured'), null);
                 return;
             }
             
-            const xhr = new XMLHttpRequest();
-            const formData = new FormData();
-            formData.append('action', 'parish_portal_get_api_config');
-            formData.append('nonce', parishPortalAjax.nonce);
-            
-            xhr.open('POST', parishPortalAjax.ajaxUrl, true);
-            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-            
-            xhr.onreadystatechange = () => {
-                if (xhr.readyState === 4) {
-                    if (xhr.status === 200) {
-                        try {
-                            const responseData = JSON.parse(xhr.responseText);
-                            
-                            if (!responseData.success) {
-                                const error = new Error(responseData.data?.message || 'Failed to load API configuration');
-                                callback(error, null);
-                                return;
-                            }
-                            
-                            this.apiConfig = responseData.data;
-                            console.log('Parish Portal API config loaded:', this.apiConfig);
-                            callback(null, this.apiConfig);
-                        } catch (e) {
-                            console.error('Failed to parse API config response:', e);
-                            callback(new Error('Failed to parse API configuration response'), null);
-                        }
-                    } else {
-                        const error = new Error(`HTTP ${xhr.status}: ${xhr.statusText}`);
-                        callback(error, null);
-                    }
-                }
+            // Use the direct config passed from WordPress
+            const apiConfig = {
+                apiUrl: this.config.apiUrl
             };
             
-            xhr.onerror = () => {
-                callback(new Error('Network error occurred'), null);
-            };
-            
-            xhr.send(formData);
+            console.log('Parish Portal API config loaded directly:', apiConfig);
+            callback(null, apiConfig);
         },
         
         // Make direct API request to Laravel (like matthew-connector)
@@ -1274,7 +1398,20 @@ function parishPortal() {
                 
                 const token = localStorage.getItem('parish_portal_token');
                 const xhr = new XMLHttpRequest();
-                const url = apiConfig.apiUrl + endpoint;
+                // Construct full API URL
+                let baseUrl = apiConfig.apiUrl.replace(/\/+$/, ''); // Remove trailing slashes
+                
+                // Handle various URL formats:
+                // If URL already contains /api, use it as is
+                // If URL doesn't contain /api, add it
+                let url;
+                if (baseUrl.includes('/api')) {
+                    // URL already has /api somewhere, use baseUrl + endpoint
+                    url = baseUrl + endpoint;
+                } else {
+                    // URL doesn't have /api, add it
+                    url = baseUrl + '/api' + endpoint;
+                }
                 
                 console.log('Making direct API request to:', url);
                 
