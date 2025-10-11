@@ -6,6 +6,41 @@
     max-width: 500px;
     margin: auto;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+    
+    /* Reset common theme overrides */
+    box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* Comprehensive theme protection */
+.parish-portal-container,
+.parish-portal-container * {
+    box-sizing: border-box;
+}
+
+/* Reset heading styles within our container */
+.parish-portal-container h1,
+.parish-portal-container h2,
+.parish-portal-container h3,
+.parish-portal-container h4,
+.parish-portal-container h5,
+.parish-portal-container h6 {
+    font-family: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+}
+
+/* Protect against responsive typography plugins */
+.parish-portal-container [class*="responsive-typography"],
+.parish-portal-container [class*="fusion-"],
+.parish-portal-container [data-fontsize],
+.parish-portal-container [data-lineheight] {
+    font-family: inherit !important;
 }
 
 .parish-portal-tabs {
@@ -755,12 +790,61 @@
 }
 
 .parish-portal-section-title {
-    margin: 0 0 15px 0;
-    color: #007cba;
-    font-size: 14px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    margin: 0 0 15px 0 !important;
+    color: #007cba !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    line-height: 1.3 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+/* Protect against theme-specific overrides */
+.parish-portal-container .parish-portal-section-title,
+.parish-portal-container h5.parish-portal-section-title {
+    margin: 0 0 15px 0 !important;
+    color: #007cba !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    line-height: 1.3 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+/* Override Fusion theme typography */
+.parish-portal-container .parish-portal-section-title.fusion-responsive-typography-calculated,
+.parish-portal-container h5.parish-portal-section-title.fusion-responsive-typography-calculated {
+    font-size: 14px !important;
+    line-height: 1.3 !important;
+    margin: 0 0 15px 0 !important;
+    color: #007cba !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+/* Reset any inline styles that might be added by themes */
+.parish-portal-container .parish-portal-section-title[style],
+.parish-portal-container h5.parish-portal-section-title[style] {
+    font-size: 14px !important;
+    line-height: 1.3 !important;
+    margin: 0 0 15px 0 !important;
+    color: #007cba !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
 }
 
 /* Field Rows */
