@@ -365,21 +365,21 @@ class Parish_Portal {
                 PARISH_PORTAL_VERSION
             );
             
-            // Enqueue Parish Portal JavaScript (must load before Alpine.js)
-            wp_enqueue_script(
-                'parish-portal-js',
-                PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
-                array(),
-                PARISH_PORTAL_VERSION,
-                true
-            );
-            
-            // Enqueue Alpine.js from CDN (load after our JS)
+            // Enqueue Alpine.js from CDN first (must load before our JS)
             wp_enqueue_script(
                 'alpine-js',
                 'https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js',
-                array('parish-portal-js'),
+                array(),
                 '3.x.x',
+                true
+            );
+            
+            // Enqueue Parish Portal JavaScript (load after Alpine.js)
+            wp_enqueue_script(
+                'parish-portal-js',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
+                array('alpine-js'),
+                PARISH_PORTAL_VERSION,
                 true
             );
             
@@ -435,28 +435,115 @@ class Parish_Portal {
             <?php $this->render_tabbed_interface($unique_id); ?>
         </div>
         
-        <!-- Early display state normalization to prevent login form hiding issues -->
+        <!-- Minimal CSS to ensure login form visibility -->
+        <style>
+        /* Show login sections by default, Alpine.js will handle the rest */
+        .parish-portal-auth-content {
+            display: block;
+        }
+        .parish-portal-nav-section:first-child {
+            display: block;
+        }
+        
+        /* Hide dashboard sections by default */
+        .parish-portal-dashboard-wrapper {
+            display: none;
+        }
+        .parish-portal-nav-section:last-child {
+            display: none;
+        }
+        
+        /* Fix for Alpine.js x-show empty display issue - be very specific */
+        .parish-portal-auth-content[style=""],
+        .parish-portal-nav-section[style=""] {
+            display: block !important;
+        }
+        </style>
+        
+        <!-- Simplified initialization check -->
         <script>
         (function() {
-            try {
-                var token = localStorage.getItem('parish_portal_token');
-                var loggedIn = !!token;
-                var loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
-                var loggedInSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
+            console.log('Parish Portal: Page loaded, Alpine.js should initialize components automatically');
+            
+            // Basic fallback check after a short delay
+            setTimeout(function() {
+                if (window.parishPortalComponent) {
+                    console.log('Parish Portal: Component initialized successfully');
+                    
+                    // Fix display after Alpine.js has initialized
+                    if (!window.parishPortalComponent.loggedIn) {
+                        var authContent = document.querySelector('.parish-portal-auth-content');
+                        var loginNav = document.querySelector('.parish-portal-nav-section:first-child');
+                        var loginTabContent = document.querySelector('.parish-portal-tab-content[x-show*="login"]');
+                        
+                        if (authContent && (authContent.style.display === '' || authContent.style.display === 'none')) {
+                            authContent.style.display = 'block';
+                            console.log('Fixed auth content display');
+                        }
+                        if (loginNav && (loginNav.style.display === '' || loginNav.style.display === 'none')) {
+                            loginNav.style.display = 'block';
+                            console.log('Fixed login nav display');
+                        }
+                        if (loginTabContent && (loginTabContent.style.display === '' || loginTabContent.style.display === 'none')) {
+                            loginTabContent.style.display = 'block';
+                            console.log('Fixed login tab content display');
+                        }
+                    }
+                } else {
+                    console.warn('Parish Portal: Component not found, Alpine.js may not have loaded properly');
+                }
+            }, 1000);
+            
+            // Check Alpine.js and scripts loading
+            console.log('Checking script availability:');
+            console.log('  window.parishPortal function:', typeof window.parishPortal);
+            console.log('  parishPortal function:', typeof parishPortal);
+            console.log('  window.parishPortalConfig:', !!window.parishPortalConfig);
+            
+            // Check if Alpine.js is loading
+            setTimeout(function() {
+                console.log('=== ALPINE.JS LOAD CHECK (1s) ===');
+                console.log('window.Alpine:', !!window.Alpine);
+                console.log('window.parishPortalComponent:', !!window.parishPortalComponent);
                 
-                loggedOutSections.forEach(function(el) {
-                    el.style.display = loggedIn ? 'none' : 'block';
-                });
-                loggedInSections.forEach(function(el) {
-                    el.style.display = loggedIn ? 'block' : 'none';
-                });
-            } catch (e) {
-                // Fallback: ensure login form is visible if there's any error
-                var loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
-                loginSections.forEach(function(el) {
-                    el.style.display = 'block';
-                });
-            }
+                // Check if our scripts are loaded
+                var alpineScript = document.querySelector('script[src*="alpinejs"]');
+                var parishScript = document.querySelector('script[src*="parish-portal.js"]');
+                console.log('Alpine.js script element found:', !!alpineScript);
+                console.log('Parish Portal script element found:', !!parishScript);
+                
+                if (alpineScript) console.log('Alpine.js src:', alpineScript.src);
+                if (parishScript) console.log('Parish Portal src:', parishScript.src);
+                
+                if (window.parishPortalComponent) {
+                    console.log('Component state:', {
+                        loggedIn: window.parishPortalComponent.loggedIn,
+                        activeTab: window.parishPortalComponent.activeTab,
+                        initialized: window.parishPortalComponent.initialized
+                    });
+                } else {
+                    console.warn('Component not found, checking if Alpine tried to initialize...');
+                    // Try to manually call parishPortal function if it exists
+                    if (typeof parishPortal === 'function') {
+                        console.log('parishPortal function exists, testing manual call...');
+                        try {
+                            var testComponent = parishPortal();
+                            console.log('Manual parishPortal call successful:', !!testComponent);
+                        } catch (e) {
+                            console.error('Manual parishPortal call failed:', e);
+                        }
+                    }
+                }
+            }, 1000);
+            
+            // Optional: Check final state after 2 seconds (for debugging)
+            setTimeout(function() {
+                if (window.parishPortalComponent) {
+                    console.log('Parish Portal: Final state check - loggedIn:', window.parishPortalComponent.loggedIn, 'activeTab:', window.parishPortalComponent.activeTab);
+                } else {
+                    console.warn('Parish Portal: Component still not available after 2s');
+                }
+            }, 2000);
         })();
         </script>
         <?php
@@ -475,7 +562,7 @@ class Parish_Portal {
             <!-- Navigation: Login/Register OR Dashboard tabs (mutually exclusive) -->
             <div class="parish-portal-nav">
                 <!-- Login/Register tabs (shown when NOT logged in) -->
-                <div class="parish-portal-nav-section" x-show="!isLoggedIn()" style="display: none; width: 100%;">
+                <div class="parish-portal-nav-section" x-show="!isLoggedIn()" style="width: 100%;">
                     <button type="button"
                             class="parish-portal-tab active" 
                             :class="{ 'active': activeTab === 'login' }"
@@ -518,7 +605,7 @@ class Parish_Portal {
                 </div>
                 
                 <!-- Dashboard tabs (shown when logged in - REPLACES login/register tabs) -->
-                <div class="parish-portal-nav-section" x-show="isLoggedIn()" style="display: none; width: 100%;">
+                <div class="parish-portal-nav-section" x-show="isLoggedIn()" style="width: 100%;">
                     <button type="button"
                             class="parish-portal-tab" 
                             :class="{ 'active': dashboardTab === 'members' }"
@@ -545,46 +632,42 @@ class Parish_Portal {
             
             <div class="parish-portal-content">
                 <!-- Login/Register Content (shown when NOT logged in) -->
-                <template x-if="!isLoggedIn()">
-                    <div class="parish-portal-auth-content">
-                        <div class="parish-portal-tab-content" 
-                             :class="{ 'active': activeTab === 'login' }" 
-                             x-show="activeTab === 'login'">
-                            <?php $this->render_login_form($unique_id); ?>
-                        </div>
-                        
-                        <div class="parish-portal-tab-content" 
-                             :class="{ 'active': activeTab === 'register' }" 
-                             x-show="activeTab === 'register'">
-                            <?php $this->render_register_form($unique_id); ?>
-                        </div>
-                        
-                        <!-- Forgot Password content (shown when NOT in reset mode) -->
-                        <template x-if="!isResetMode">
-                            <div class="parish-portal-tab-content" 
-                                 :class="{ 'active': activeTab === 'forgot-password' }" 
-                                 x-show="activeTab === 'forgot-password'">
-                                <?php $this->render_forgot_password_form($unique_id); ?>
-                            </div>
-                        </template>
-                        
-                        <!-- Reset Password content (shown only when in reset mode) -->
-                        <template x-if="isResetMode">
-                            <div class="parish-portal-tab-content" 
-                                 :class="{ 'active': activeTab === 'reset-password' }" 
-                                 x-show="activeTab === 'reset-password'">
-                                <?php $this->render_reset_password_form($unique_id); ?>
-                            </div>
-                        </template>
+                <div class="parish-portal-auth-content" x-show="!isLoggedIn()">
+                    <div class="parish-portal-tab-content"
+                         :class="{ 'active': activeTab === 'login' }" 
+                         x-show="activeTab === 'login'">
+                        <?php $this->render_login_form($unique_id); ?>
                     </div>
-                </template>
+                    
+                    <div class="parish-portal-tab-content" 
+                         :class="{ 'active': activeTab === 'register' }" 
+                         x-show="activeTab === 'register'">
+                        <?php $this->render_register_form($unique_id); ?>
+                    </div>
+                    
+                    <!-- Forgot Password content (shown when NOT in reset mode) -->
+                    <template x-if="!isResetMode">
+                        <div class="parish-portal-tab-content" 
+                             :class="{ 'active': activeTab === 'forgot-password' }" 
+                             x-show="activeTab === 'forgot-password'">
+                            <?php $this->render_forgot_password_form($unique_id); ?>
+                        </div>
+                    </template>
+                    
+                    <!-- Reset Password content (shown only when in reset mode) -->
+                    <template x-if="isResetMode">
+                        <div class="parish-portal-tab-content" 
+                             :class="{ 'active': activeTab === 'reset-password' }" 
+                             x-show="activeTab === 'reset-password'">
+                            <?php $this->render_reset_password_form($unique_id); ?>
+                        </div>
+                    </template>
+                </div>
                 
                 <!-- Dashboard Content (shown when logged in) -->
-                <template x-if="isLoggedIn()">
-                    <div class="parish-portal-dashboard-wrapper">
-                        <?php $this->render_dashboard_content($unique_id); ?>
-                    </div>
-                </template>
+                <div class="parish-portal-dashboard-wrapper" x-show="isLoggedIn()">
+                    <?php $this->render_dashboard_content($unique_id); ?>
+                </div>
             </div>
             
             <!-- Messages -->
@@ -645,7 +728,10 @@ class Parish_Portal {
                     
                     if (window.parishPortalComponent) {
                         // Use Alpine component if available
+                        console.log('bfcache: synchronizing component state - localStorage token:', !!token, 'component loggedIn:', window.parishPortalComponent.loggedIn);
+                        
                         if (window.parishPortalComponent.loggedIn !== loggedIn) {
+                            console.log('bfcache: correcting component state mismatch');
                             window.parishPortalComponent.loggedIn = loggedIn;
                             if (loggedIn) {
                                 window.parishPortalComponent.activeTab = 'dashboard';
@@ -654,8 +740,13 @@ class Parish_Portal {
                                 window.parishPortalComponent.activeTab = 'login';
                             }
                         }
+                        
                         window.parishPortalComponent.forceUpdate?.();
-                        window.parishPortalComponent.checkAndFixDOMState?.();
+                        
+                        // Give Alpine time to process the state change, then fix DOM
+                        setTimeout(function() {
+                            window.parishPortalComponent.checkAndFixDOMState?.();
+                        }, 50);
                     } else {
                         // Fallback without Alpine component
                         var loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');

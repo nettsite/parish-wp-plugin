@@ -4,9 +4,40 @@
 
 
 function parishPortal() {
-    // Prevent multiple instances
+    console.log('=== PARISH PORTAL COMPONENT FACTORY CALLED ===');
+    
+    // Prevent multiple instances, but ensure state is synchronized with localStorage
     if (window.parishPortalComponent) {
-        return window.parishPortalComponent;
+        console.log('Existing component found, checking state...');
+        const existingComponent = window.parishPortalComponent;
+        const currentTokenExists = !!localStorage.getItem('parish_portal_token');
+        
+        console.log('Existing component state check:', {
+            existingLoggedIn: existingComponent.loggedIn,
+            currentTokenExists: currentTokenExists,
+            needsSync: existingComponent.loggedIn !== currentTokenExists
+        });
+        
+        // If login state is out of sync with localStorage, fix it
+        if (existingComponent.loggedIn !== currentTokenExists) {
+            console.log('Synchronizing stale component state - localStorage has token:', currentTokenExists, 'component loggedIn:', existingComponent.loggedIn);
+            existingComponent.loggedIn = currentTokenExists;
+            
+            if (currentTokenExists) {
+                existingComponent.activeTab = 'dashboard';
+                existingComponent.loadDashboard();
+            } else {
+                existingComponent.activeTab = 'login';
+            }
+            
+            // Force update to ensure UI reflects the corrected state
+            existingComponent.forceUpdate();
+            console.log('Component state synchronized');
+        } else {
+            console.log('Component state already in sync');
+        }
+        
+        return existingComponent;
     }
     
     const component = {
@@ -146,8 +177,11 @@ function parishPortal() {
         
         // Initialize component
         init() {
+            console.log('=== ALPINE COMPONENT INIT CALLED ===');
+            
             // Prevent double initialization
             if (this.initialized) {
+                console.log('Component already initialized, skipping');
                 return;
             }
             
@@ -156,10 +190,20 @@ function parishPortal() {
             // Make component globally accessible for debugging/fallback
             if (!window.parishPortalComponent) {
                 window.parishPortalComponent = this;
+                console.log('Component registered globally');
+            } else {
+                console.log('Global component already exists');
             }
             
             // Set initial login state
-            this.loggedIn = this.hasToken();
+            const tokenExists = this.hasToken();
+            this.loggedIn = tokenExists;
+            
+            console.log('Component initialization:', {
+                tokenExists: tokenExists,
+                loggedIn: this.loggedIn,
+                activeTab: this.activeTab
+            });
             
             // Check for password reset parameters in URL
             this.checkForPasswordReset();
@@ -168,11 +212,15 @@ function parishPortal() {
             if (this.loggedIn) {
                 this.activeTab = 'dashboard';
                 this.loadDashboard();
+                console.log('User is logged in, switching to dashboard');
+            } else {
+                console.log('User is logged out, staying on login');
             }
             
             // Ensure display state is correct after Alpine initialization
             // This fixes issues with bfcache and return visits
             this.$nextTick(() => {
+                console.log('Running nextTick DOM state check');
                 this.checkAndFixDOMState();
             });
         },
@@ -802,6 +850,13 @@ function parishPortal() {
                         el.style.display = 'none';
                     }
                 });
+                
+                // Ensure the active tab content is visible when logged out
+                const activeTabContent = document.querySelector(`[x-show="activeTab === '${this.activeTab}'"]`);
+                if (activeTabContent && activeTabContent.style.display === 'none') {
+                    console.log('Showing active tab content:', this.activeTab);
+                    activeTabContent.style.display = 'block';
+                }
                 
                 console.log('DOM state corrected for logged-out user');
             } else {
