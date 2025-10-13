@@ -874,10 +874,111 @@
     border-left: 3px solid #007cba;
 }
 
+/* Class-based visibility control for sacrament details */
 .parish-portal-sacrament-details {
     margin-top: 15px;
     padding-top: 15px;
     border-top: 1px solid #e0e0e0;
+    display: none; /* Default state: hidden */
+}
+
+/* Show sacrament details when corresponding checkbox is checked (modern browsers) */
+.parish-portal-sacrament-group:has(input[name="baptised"]:checked) .parish-portal-sacrament-details,
+.parish-portal-sacrament-group:has(input[name="first_communion"]:checked) .parish-portal-sacrament-details,
+.parish-portal-sacrament-group:has(input[name="confirmed"]:checked) .parish-portal-sacrament-details,
+.parish-portal-sacrament-group:has(input[name="married"]:checked) .parish-portal-sacrament-details {
+    display: block !important;
+}
+
+/* Fallback: Class-based approach for better browser compatibility */
+.parish-portal-sacrament-group.sacrament-checked .parish-portal-sacrament-details {
+    display: block !important;
+}
+
+.parish-portal-sacrament-details.sacrament-details-visible {
+    display: block !important; /* Show when explicitly marked visible */
+}
+
+.parish-portal-sacrament-details.sacrament-details-hidden {
+    display: none !important; /* Force hide when explicitly marked hidden */
+}
+
+/* Emergency force-visible class with maximum specificity */
+.parish-portal-sacrament-details.force-visible-sacrament {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    opacity: 1 !important;
+}
+
+/* Certificate display styles */
+.parish-portal-certificate-info {
+    background: #f8f9fa;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    padding: 12px;
+    margin-top: 8px;
+}
+
+.parish-portal-certificate-file {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 8px;
+}
+
+.parish-portal-file-icon {
+    font-size: 16px;
+}
+
+.parish-portal-file-name {
+    font-weight: 500;
+    color: #333;
+    flex: 1;
+    font-size: 14px;
+}
+
+.parish-portal-file-date {
+    color: #666;
+    font-size: 12px;
+}
+
+.parish-portal-certificate-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.parish-portal-btn {
+    padding: 6px 12px;
+    border: 1px solid;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: background-color 0.2s;
+}
+
+.parish-portal-btn-secondary {
+    background: #6c757d;
+    border-color: #6c757d;
+    color: white;
+}
+
+.parish-portal-btn-secondary:hover {
+    background: #5a6268;
+    border-color: #545b62;
+}
+
+.parish-portal-btn-danger {
+    background: #dc3545;
+    border-color: #dc3545;
+    color: white;
+}
+
+.parish-portal-btn-danger:hover {
+    background: #c82333;
+    border-color: #bd2130;
 }
 
 .parish-portal-checkbox-label {

@@ -147,19 +147,6 @@ class Parish_Portal {
         return get_option('parish_portal_api_url', '');
     }
 
-    /**
-     * Add defer attribute to Alpine.js script
-     *
-     * @param string $tag Script tag
-     * @param string $handle Script handle
-     * @return string Modified script tag
-     */
-    public function add_defer_attribute($tag, $handle) {
-        if ($handle === 'alpine-js') {
-            return str_replace(' src', ' defer src', $tag);
-        }
-        return $tag;
-    }
 
     /**
      * API section description
@@ -365,26 +352,34 @@ class Parish_Portal {
                 PARISH_PORTAL_VERSION
             );
             
-            // Enqueue Alpine.js from CDN first (must load before our JS)
-            wp_enqueue_script(
-                'alpine-js',
-                'https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js',
-                array(),
-                '3.x.x',
-                true
-            );
+            // Enqueue jQuery (WordPress includes it by default)
+            wp_enqueue_script('jquery');
             
-            // Enqueue Parish Portal JavaScript (load after Alpine.js)
+            // Enqueue component JavaScript files
             wp_enqueue_script(
-                'parish-portal-js',
-                PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
-                array('alpine-js'),
+                'parish-portal-member-form',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/components/member-form.js',
+                array('jquery'),
                 PARISH_PORTAL_VERSION,
                 true
             );
             
-            // Add defer attribute to Alpine.js
-            add_filter('script_loader_tag', array($this, 'add_defer_attribute'), 10, 2);
+            wp_enqueue_script(
+                'parish-portal-member-table',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/components/member-table.js',
+                array('jquery'),
+                PARISH_PORTAL_VERSION,
+                true
+            );
+            
+            // Enqueue main Parish Portal JavaScript (jQuery-based)
+            wp_enqueue_script(
+                'parish-portal-js',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
+                array('jquery', 'parish-portal-member-form', 'parish-portal-member-table'),
+                PARISH_PORTAL_VERSION,
+                true
+            );
             
             // Create inline script with API configuration
             $api_config = array(
@@ -435,13 +430,13 @@ class Parish_Portal {
             <?php $this->render_tabbed_interface($unique_id); ?>
         </div>
         
-        <!-- Minimal CSS to ensure login form visibility -->
+        <!-- jQuery component CSS -->
         <style>
-        /* Show login sections by default, Alpine.js will handle the rest */
+        /* Show login sections by default, jQuery will handle the rest */
         .parish-portal-auth-content {
             display: block;
         }
-        .parish-portal-nav-section:first-child {
+        .parish-portal-nav-logged-out {
             display: block;
         }
         
@@ -449,101 +444,77 @@ class Parish_Portal {
         .parish-portal-dashboard-wrapper {
             display: none;
         }
-        .parish-portal-nav-section:last-child {
+        .parish-portal-nav-logged-in {
             display: none;
         }
         
-        /* Fix for Alpine.js x-show empty display issue - be very specific */
-        .parish-portal-auth-content[style=""],
-        .parish-portal-nav-section[style=""] {
-            display: block !important;
+        /* Ensure visibility for active elements */
+        .parish-portal-tab.active {
+            font-weight: bold;
+        }
+        
+        /* Password field wrapper styling */
+        .parish-portal-password-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        
+        .parish-portal-password-wrapper input {
+            flex: 1;
+            padding-right: 40px !important;
+            box-sizing: border-box;
+        }
+        
+        .parish-portal-password-toggle {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 3px;
+            color: #666;
+            z-index: 10;
+        }
+        
+        .parish-portal-password-toggle:hover {
+            background-color: #f0f0f0;
+            color: #000;
+        }
+        
+        .parish-portal-password-toggle .dashicons {
+            width: 16px;
+            height: 16px;
+            font-size: 16px;
         }
         </style>
         
-        <!-- Simplified initialization check -->
+        <!-- jQuery-based Parish Portal initialization -->
         <script>
         (function() {
-            console.log('Parish Portal: Page loaded, Alpine.js should initialize components automatically');
+            console.log('Parish Portal: jQuery-based component loaded');
             
-            // Basic fallback check after a short delay
+            // Simple check to confirm jQuery component is working
             setTimeout(function() {
-                if (window.parishPortalComponent) {
-                    console.log('Parish Portal: Component initialized successfully');
-                    
-                    // Fix display after Alpine.js has initialized
-                    if (!window.parishPortalComponent.loggedIn) {
-                        var authContent = document.querySelector('.parish-portal-auth-content');
-                        var loginNav = document.querySelector('.parish-portal-nav-section:first-child');
-                        var loginTabContent = document.querySelector('.parish-portal-tab-content[x-show*="login"]');
-                        
-                        if (authContent && (authContent.style.display === '' || authContent.style.display === 'none')) {
-                            authContent.style.display = 'block';
-                            console.log('Fixed auth content display');
-                        }
-                        if (loginNav && (loginNav.style.display === '' || loginNav.style.display === 'none')) {
-                            loginNav.style.display = 'block';
-                            console.log('Fixed login nav display');
-                        }
-                        if (loginTabContent && (loginTabContent.style.display === '' || loginTabContent.style.display === 'none')) {
-                            loginTabContent.style.display = 'block';
-                            console.log('Fixed login tab content display');
-                        }
-                    }
-                } else {
-                    console.warn('Parish Portal: Component not found, Alpine.js may not have loaded properly');
-                }
-            }, 1000);
-            
-            // Check Alpine.js and scripts loading
-            console.log('Checking script availability:');
-            console.log('  window.parishPortal function:', typeof window.parishPortal);
-            console.log('  parishPortal function:', typeof parishPortal);
-            console.log('  window.parishPortalConfig:', !!window.parishPortalConfig);
-            
-            // Check if Alpine.js is loading
-            setTimeout(function() {
-                console.log('=== ALPINE.JS LOAD CHECK (1s) ===');
-                console.log('window.Alpine:', !!window.Alpine);
-                console.log('window.parishPortalComponent:', !!window.parishPortalComponent);
-                
-                // Check if our scripts are loaded
-                var alpineScript = document.querySelector('script[src*="alpinejs"]');
-                var parishScript = document.querySelector('script[src*="parish-portal.js"]');
-                console.log('Alpine.js script element found:', !!alpineScript);
-                console.log('Parish Portal script element found:', !!parishScript);
-                
-                if (alpineScript) console.log('Alpine.js src:', alpineScript.src);
-                if (parishScript) console.log('Parish Portal src:', parishScript.src);
-                
-                if (window.parishPortalComponent) {
+                if (window.ParishPortal && window.ParishPortal.state) {
+                    console.log('Parish Portal: jQuery component successfully initialized');
                     console.log('Component state:', {
-                        loggedIn: window.parishPortalComponent.loggedIn,
-                        activeTab: window.parishPortalComponent.activeTab,
-                        initialized: window.parishPortalComponent.initialized
+                        loggedIn: window.ParishPortal.state.loggedIn,
+                        activeTab: window.ParishPortal.state.activeTab,
+                        initialized: window.ParishPortal.state.initialized
                     });
                 } else {
-                    console.warn('Component not found, checking if Alpine tried to initialize...');
-                    // Try to manually call parishPortal function if it exists
-                    if (typeof parishPortal === 'function') {
-                        console.log('parishPortal function exists, testing manual call...');
-                        try {
-                            var testComponent = parishPortal();
-                            console.log('Manual parishPortal call successful:', !!testComponent);
-                        } catch (e) {
-                            console.error('Manual parishPortal call failed:', e);
-                        }
-                    }
+                    console.warn('Parish Portal: jQuery component not found');
                 }
-            }, 1000);
-            
-            // Optional: Check final state after 2 seconds (for debugging)
-            setTimeout(function() {
-                if (window.parishPortalComponent) {
-                    console.log('Parish Portal: Final state check - loggedIn:', window.parishPortalComponent.loggedIn, 'activeTab:', window.parishPortalComponent.activeTab);
-                } else {
-                    console.warn('Parish Portal: Component still not available after 2s');
-                }
-            }, 2000);
+            }, 500);
         })();
         </script>
         <?php
@@ -558,72 +529,55 @@ class Parish_Portal {
      */
     private function render_tabbed_interface($unique_id) {
         ?>
-        <div class="parish-portal-tabs" x-data="parishPortal()" x-init="init()">
+        <div class="parish-portal-tabs">
             <!-- Navigation: Login/Register OR Dashboard tabs (mutually exclusive) -->
             <div class="parish-portal-nav">
                 <!-- Login/Register tabs (shown when NOT logged in) -->
-                <div class="parish-portal-nav-section" x-show="!isLoggedIn()" style="width: 100%;">
+                <div class="parish-portal-nav-section parish-portal-nav-logged-out" style="width: 100%;">
                     <button type="button"
                             class="parish-portal-tab active" 
-                            :class="{ 'active': activeTab === 'login' }"
-                            @click="switchTab('login')"
-                            onclick="if(!window.Alpine) { showTab('login'); }">
+                            data-tab="login">
                         <span class="dashicons dashicons-admin-users"></span>
                         <?php _e('Login', 'parish-portal'); ?>
                     </button>
                     <button type="button" 
                             class="parish-portal-tab" 
-                            :class="{ 'active': activeTab === 'register' }"
-                            @click="switchTab('register')"
-                            onclick="if(!window.Alpine) { showTab('register'); }">
+                            data-tab="register">
                         <span class="dashicons dashicons-plus-alt"></span>
                         <?php _e('Register', 'parish-portal'); ?>
                     </button>
-                    <!-- Forgot Password tab (shown when NOT in reset mode) -->
-                    <template x-if="!isResetMode">
-                        <button type="button" 
-                                class="parish-portal-tab" 
-                                :class="{ 'active': activeTab === 'forgot-password' }"
-                                @click="switchTab('forgot-password')"
-                                onclick="if(!window.Alpine) { showTab('forgot-password'); }">
-                            <span class="dashicons dashicons-unlock"></span>
-                            <?php _e('Forgot Password', 'parish-portal'); ?>
-                        </button>
-                    </template>
-                    
-                    <!-- Reset Password tab (shown only when in reset mode) -->
-                    <template x-if="isResetMode">
-                        <button type="button" 
-                                class="parish-portal-tab" 
-                                :class="{ 'active': activeTab === 'reset-password' }"
-                                @click="switchTab('reset-password')"
-                                onclick="if(!window.Alpine) { showTab('reset-password'); }">
-                            <span class="dashicons dashicons-admin-network"></span>
-                            <?php _e('Reset Password', 'parish-portal'); ?>
-                        </button>
-                    </template>
+                    <button type="button" 
+                            class="parish-portal-tab" 
+                            data-tab="forgot-password">
+                        <span class="dashicons dashicons-unlock"></span>
+                        <?php _e('Forgot Password', 'parish-portal'); ?>
+                    </button>
+                    <button type="button" 
+                            class="parish-portal-tab" 
+                            data-tab="reset-password"
+                            style="display: none;">
+                        <span class="dashicons dashicons-admin-network"></span>
+                        <?php _e('Reset Password', 'parish-portal'); ?>
+                    </button>
                 </div>
                 
                 <!-- Dashboard tabs (shown when logged in - REPLACES login/register tabs) -->
-                <div class="parish-portal-nav-section" x-show="isLoggedIn()" style="width: 100%;">
+                <div class="parish-portal-nav-section parish-portal-nav-logged-in" style="width: 100%; display: none;">
                     <button type="button"
                             class="parish-portal-tab" 
-                            :class="{ 'active': dashboardTab === 'members' }"
-                            @click="switchDashboardTab('members')">
+                            data-tab="members">
                         <span class="dashicons dashicons-groups"></span>
                         <?php _e('Members', 'parish-portal'); ?>
                     </button>
                     <button type="button" 
                             class="parish-portal-tab" 
-                            :class="{ 'active': dashboardTab === 'household' }"
-                            @click="switchDashboardTab('household')">
+                            data-tab="household">
                         <span class="dashicons dashicons-admin-home"></span>
                         <?php _e('Household', 'parish-portal'); ?>
                     </button>
                     <button type="button" 
                             class="parish-portal-tab parish-portal-logout-tab" 
-                            @click="switchDashboardTab('logout')"
-                            onclick="if(window.parishPortalComponent) { window.parishPortalComponent.logout(); }">
+                            data-tab="logout">
                         <span class="dashicons dashicons-exit"></span>
                         <?php _e('Logout', 'parish-portal'); ?>
                     </button>
@@ -632,186 +586,45 @@ class Parish_Portal {
             
             <div class="parish-portal-content">
                 <!-- Login/Register Content (shown when NOT logged in) -->
-                <div class="parish-portal-auth-content" x-show="!isLoggedIn()">
-                    <div class="parish-portal-tab-content"
-                         :class="{ 'active': activeTab === 'login' }" 
-                         x-show="activeTab === 'login'">
+                <div class="parish-portal-auth-content">
+                    <div class="parish-portal-tab-content active" data-tab="login">
                         <?php $this->render_login_form($unique_id); ?>
                     </div>
                     
-                    <div class="parish-portal-tab-content" 
-                         :class="{ 'active': activeTab === 'register' }" 
-                         x-show="activeTab === 'register'">
+                    <div class="parish-portal-tab-content" data-tab="register" style="display: none;">
                         <?php $this->render_register_form($unique_id); ?>
                     </div>
                     
-                    <!-- Forgot Password content (shown when NOT in reset mode) -->
-                    <template x-if="!isResetMode">
-                        <div class="parish-portal-tab-content" 
-                             :class="{ 'active': activeTab === 'forgot-password' }" 
-                             x-show="activeTab === 'forgot-password'">
-                            <?php $this->render_forgot_password_form($unique_id); ?>
-                        </div>
-                    </template>
+                    <div class="parish-portal-tab-content" data-tab="forgot-password" style="display: none;">
+                        <?php $this->render_forgot_password_form($unique_id); ?>
+                    </div>
                     
-                    <!-- Reset Password content (shown only when in reset mode) -->
-                    <template x-if="isResetMode">
-                        <div class="parish-portal-tab-content" 
-                             :class="{ 'active': activeTab === 'reset-password' }" 
-                             x-show="activeTab === 'reset-password'">
-                            <?php $this->render_reset_password_form($unique_id); ?>
-                        </div>
-                    </template>
+                    <div class="parish-portal-tab-content" data-tab="reset-password" style="display: none;">
+                        <?php $this->render_reset_password_form($unique_id); ?>
+                    </div>
                 </div>
                 
                 <!-- Dashboard Content (shown when logged in) -->
-                <div class="parish-portal-dashboard-wrapper" x-show="isLoggedIn()">
+                <div class="parish-portal-dashboard-wrapper" style="display: none;">
                     <?php $this->render_dashboard_content($unique_id); ?>
                 </div>
             </div>
             
             <!-- Messages -->
             <div class="parish-portal-messages">
-                <div class="parish-portal-message" 
-                     :class="message.type" 
-                     x-text="message.text"
-                     x-show="message.text"
-                     x-transition
-                     style="display: none;"></div>
+                <div class="parish-portal-message" style="display: none;"></div>
             </div>
         </div>
         
-        <!-- Fallback JavaScript if Alpine.js fails to load -->
+        <!-- jQuery handles all interactions - no fallback needed -->
         <script>
-        function showTab(tab) {
-            // Remove active class from all tabs and content
-            var tabs = document.querySelectorAll('.parish-portal-tab');
-            var contents = document.querySelectorAll('.parish-portal-tab-content');
-            
-            tabs.forEach(function(t) { t.classList.remove('active'); });
-            contents.forEach(function(c) { 
-                c.classList.remove('active');
-                c.style.display = 'none';
-            });
-            
-            // Add active class to clicked tab and corresponding content
-            var activeTab = document.querySelector('[onclick*="' + tab + '"]');
-            var activeContent = document.querySelector('[style*="display: block"], [data-content="' + tab + '"]');
-            
-            if (!activeContent) {
-                activeContent = document.querySelector('.parish-portal-tab-content:nth-child(' + (tab === 'login' ? '1' : tab === 'register' ? '2' : '3') + ')');
-            }
-            
-            if (activeTab) activeTab.classList.add('active');
-            if (activeContent) {
-                activeContent.classList.add('active');
-                activeContent.style.display = 'block';
-            }
-        }
-        
-        // Ensure login tab is active by default
-        document.addEventListener('DOMContentLoaded', function() {
-            setTimeout(function() {
-                if (!window.Alpine || !document.querySelector('[x-data]').__x) {
-                    showTab('login');
-                }
-            }, 100);
-        });
-        
-        // Handle browser back/forward cache (bfcache) to fix display issues on return visits
+        // Handle browser back/forward cache (bfcache) for jQuery component
         window.addEventListener('pageshow', function(e) {
-            if (e.persisted) {
-                // Page was restored from bfcache, reconcile state
-                try {
-                    var token = localStorage.getItem('parish_portal_token');
-                    var loggedIn = !!token;
-                    
-                    if (window.parishPortalComponent) {
-                        // Use Alpine component if available
-                        console.log('bfcache: synchronizing component state - localStorage token:', !!token, 'component loggedIn:', window.parishPortalComponent.loggedIn);
-                        
-                        if (window.parishPortalComponent.loggedIn !== loggedIn) {
-                            console.log('bfcache: correcting component state mismatch');
-                            window.parishPortalComponent.loggedIn = loggedIn;
-                            if (loggedIn) {
-                                window.parishPortalComponent.activeTab = 'dashboard';
-                                window.parishPortalComponent.loadDashboard();
-                            } else {
-                                window.parishPortalComponent.activeTab = 'login';
-                            }
-                        }
-                        
-                        window.parishPortalComponent.forceUpdate?.();
-                        
-                        // Give Alpine time to process the state change, then fix DOM
-                        setTimeout(function() {
-                            window.parishPortalComponent.checkAndFixDOMState?.();
-                        }, 50);
-                    } else {
-                        // Fallback without Alpine component
-                        var loggedOutSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
-                        var loggedInSections = document.querySelectorAll('[x-show="isLoggedIn()"]');
-                        
-                        loggedOutSections.forEach(function(el) {
-                            el.style.display = loggedIn ? 'none' : 'block';
-                        });
-                        loggedInSections.forEach(function(el) {
-                            el.style.display = loggedIn ? 'block' : 'none';
-                        });
-                        
-                        if (!loggedIn) {
-                            showTab('login');
-                        }
-                    }
-                } catch (error) {
-                    // If anything fails, ensure login form is visible
-                    var loginSections = document.querySelectorAll('[x-show="!isLoggedIn()"]');
-                    loginSections.forEach(function(el) {
-                        el.style.display = 'block';
-                    });
-                    showTab('login');
-                }
+            if (e.persisted && window.ParishPortal) {
+                console.log('Parish Portal: Page restored from cache, checking state');
+                // Re-initialize the component state from localStorage
+                window.ParishPortal.init();
             }
-        });
-        </script>
-        
-        <!-- Fallback logout -->
-        <script>
-        // Add click listener to logout button as backup
-        document.addEventListener('DOMContentLoaded', function() {
-            setTimeout(function() {
-                var logoutBtn = document.querySelector('.parish-portal-logout-tab');
-                if (logoutBtn) {
-                    logoutBtn.addEventListener('click', function(e) {
-                        if (!window.parishPortalComponent) {
-                            localStorage.removeItem('parish_portal_token');
-                            window.location.reload();
-                        }
-                    });
-                }
-                
-                // Add fallback password toggle functionality
-                var toggleBtns = document.querySelectorAll('.parish-portal-password-toggle');
-                toggleBtns.forEach(function(btn) {
-                    btn.addEventListener('click', function(e) {
-                        if (!window.Alpine || !window.parishPortalComponent) {
-                            var wrapper = this.closest('.parish-portal-password-wrapper');
-                            var input = wrapper.querySelector('input');
-                            var icon = this.querySelector('.dashicons');
-                            
-                            if (input.type === 'password') {
-                                input.type = 'text';
-                                icon.className = 'dashicons dashicons-visibility';
-                                this.title = 'Hide password';
-                            } else {
-                                input.type = 'password';
-                                icon.className = 'dashicons dashicons-hidden';
-                                this.title = 'Show password';
-                            }
-                        }
-                    });
-                });
-            }, 500);
         });
         </script>
         
@@ -825,49 +638,42 @@ class Parish_Portal {
      */
     private function render_login_form($unique_id) {
         ?>
-        <form class="parish-portal-form" @submit.prevent="submitLogin()">
+        <form id="parish-portal-login-form" class="parish-portal-form">
             <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-login-email"><?php _e('Email or Cell Number', 'parish-portal'); ?></label>
+                <label for="parish-portal-login-email"><?php _e('Email or Cell Number', 'parish-portal'); ?></label>
                 <input type="text" 
-                       id="<?php echo esc_attr($unique_id); ?>-login-email" 
-                       x-model="forms.login.email" 
+                       id="parish-portal-login-email" 
+                       name="email"
                        required 
-                       :disabled="loading"
                        placeholder="<?php _e('Enter your email address or mobile number', 'parish-portal'); ?>">
             </div>
             <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-login-password"><?php _e('Password', 'parish-portal'); ?></label>
+                <label for="parish-portal-login-password"><?php _e('Password', 'parish-portal'); ?></label>
                 <div class="parish-portal-password-wrapper">
-                    <input :type="getPasswordFieldType('loginPassword')" 
-                           id="<?php echo esc_attr($unique_id); ?>-login-password" 
-                           x-model="forms.login.password" 
-                           required 
-                           :disabled="loading">
+                    <input type="password" 
+                           id="parish-portal-login-password" 
+                           name="password"
+                           required>
                     <button type="button" 
-                            class="parish-portal-password-toggle" 
-                            @click="togglePasswordVisibility('loginPassword')"
-                            :disabled="loading"
-                            :title="passwordVisibility.loginPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
-                        <span class="dashicons" :class="getPasswordToggleIcon('loginPassword')"></span>
+                            class="parish-portal-password-toggle"
+                            title="<?php _e('Show password', 'parish-portal'); ?>">
+                        <span class="dashicons dashicons-hidden"></span>
                     </button>
                 </div>
             </div>
             <div class="parish-portal-field parish-portal-checkbox-field">
                 <label class="parish-portal-checkbox-label">
                     <input type="checkbox" 
-                           id="<?php echo esc_attr($unique_id); ?>-login-remember" 
-                           x-model="forms.login.rememberMe" 
-                           :disabled="loading">
+                           id="parish-portal-login-remember" 
+                           name="rememberMe">
                     <?php _e('Remember me for 30 days', 'parish-portal'); ?>
                 </label>
             </div>
             <div class="parish-portal-actions">
-                <button type="submit" 
-                        class="parish-portal-submit" 
-                        :disabled="loading">
-                    <span x-show="!loading"><?php _e('Sign In', 'parish-portal'); ?></span>
-                    <span x-show="loading" class="parish-portal-spinner"></span>
-                    <span x-show="loading"><?php _e('Signing In...', 'parish-portal'); ?></span>
+                <button type="submit" class="parish-portal-submit">
+                    <span class="parish-portal-button-text"><?php _e('Sign In', 'parish-portal'); ?></span>
+                    <span class="parish-portal-spinner" style="display: none;"></span>
+                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Signing In...', 'parish-portal'); ?></span>
                 </button>
             </div>
         </form>
@@ -889,19 +695,17 @@ class Parish_Portal {
      */
     private function render_register_form($unique_id) {
         ?>
-        <form class="parish-portal-form" @submit.prevent="submitRegister()">
+        <form id="parish-portal-register-form" class="parish-portal-form">
             <?php 
-            // Use reusable member form with household fields and authentication
-            $this->render_member_form($unique_id, 'register', 'forms.register', true, true); 
+            // Use new reusable member form component with household fields and authentication
+            Parish_Portal_Member_Form::render($unique_id, 'register', 'parish-portal-register-form', true, true); 
             ?>
             
             <div class="parish-portal-actions">
-                <button type="submit" 
-                        class="parish-portal-submit" 
-                        :disabled="loading">
-                    <span x-show="!loading"><?php _e('Register Household & Member', 'parish-portal'); ?></span>
-                    <span x-show="loading" class="parish-portal-spinner"></span>
-                    <span x-show="loading"><?php _e('Creating Account...', 'parish-portal'); ?></span>
+                <button type="submit" class="parish-portal-submit">
+                    <span class="parish-portal-button-text"><?php _e('Register', 'parish-portal'); ?></span>
+                    <span class="parish-portal-spinner" style="display: none;"></span>
+                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Registering...', 'parish-portal'); ?></span>
                 </button>
             </div>
         </form>
@@ -932,17 +736,15 @@ class Parish_Portal {
                 </label>
                 <input type="text" 
                        id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-household-name" 
-                       x-model="<?php echo $form_model; ?>.household_name" 
+                       name="household_name"
                        required 
-                       :disabled="loading"
                        placeholder="<?php _e('e.g., The Smith Family', 'parish-portal'); ?>">
             </div>
             
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-address"><?php _e('Address', 'parish-portal'); ?></label>
                 <textarea id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-address" 
-                          x-model="<?php echo $form_model; ?>.address" 
-                          :disabled="loading"
+                          name="address"
                           rows="3"
                           placeholder="<?php _e('Full address including street, city, postal code', 'parish-portal'); ?>"></textarea>
             </div>
@@ -960,9 +762,8 @@ class Parish_Portal {
                     </label>
                     <input type="text" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-name" 
-                           x-model="<?php echo $form_model; ?>.first_name" 
-                           required 
-                           :disabled="loading">
+                           name="first_name"
+                           required>
                 </div>
                 
                 <div class="parish-portal-field parish-portal-field-half">
@@ -971,9 +772,8 @@ class Parish_Portal {
                     </label>
                     <input type="text" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-last-name" 
-                           x-model="<?php echo $form_model; ?>.last_name" 
-                           required 
-                           :disabled="loading">
+                           name="last_name"
+                           required>
                 </div>
             </div>
             
@@ -982,8 +782,7 @@ class Parish_Portal {
                     <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-dob"><?php _e('Date of Birth', 'parish-portal'); ?></label>
                     <input type="date" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-dob" 
-                           x-model="<?php echo $form_model; ?>.date_of_birth" 
-                           :disabled="loading">
+                           name="date_of_birth">
                 </div>
                 
                 <?php if (false): // ID Number field - set to true to enable ?>
@@ -1011,8 +810,7 @@ class Parish_Portal {
                 </label>
                 <input type="email" 
                        id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-email" 
-                       x-model="<?php echo $form_model; ?>.email" 
-                       :disabled="loading">
+                       name="email">
                 <?php if ($include_household): ?>
                 <p class="description"><?php _e('This will be used for both household and member contact', 'parish-portal'); ?></p>
                 <?php endif; ?>
@@ -1033,8 +831,7 @@ class Parish_Portal {
                     <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
                     <input type="tel" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-mobile" 
-                           x-model="<?php echo $form_model; ?>.mobile" 
-                           :disabled="loading">
+                           name="mobile">
                 </div>
             </div>
         </div>
@@ -1047,15 +844,13 @@ class Parish_Portal {
                 <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-occupation"><?php _e('Occupation', 'parish-portal'); ?></label>
                 <input type="text" 
                        id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-occupation" 
-                       x-model="<?php echo $form_model; ?>.occupation" 
-                       :disabled="loading">
+                       name="occupation">
             </div>
             
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-skills"><?php _e('Skills / Talents', 'parish-portal'); ?></label>
                 <textarea id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-skills" 
-                          x-model="<?php echo $form_model; ?>.skills" 
-                          :disabled="loading"
+                          name="skills"
                           rows="3"
                           placeholder="<?php _e('e.g., Music, Teaching, Carpentry, etc.', 'parish-portal'); ?>"></textarea>
             </div>
@@ -1070,28 +865,26 @@ class Parish_Portal {
                 <div class="parish-portal-field">
                     <label class="parish-portal-checkbox-label">
                         <input type="checkbox" 
-                               x-model="<?php echo $form_model; ?>.baptised" 
-                               :disabled="loading">
-                        <?php _e('Baptised', 'parish-portal'); ?>
+                               name="baptised">
+                        <?php _e('Baptism', 'parish-portal'); ?>
                     </label>
                 </div>
                 
-                <div x-show="<?php echo $form_model; ?>.baptised" class="parish-portal-sacrament-details">
+                <div class="parish-portal-sacrament-details" id="baptism-details" style="display: none;">
                     <div class="parish-portal-field-row">
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-date"><?php _e('Date', 'parish-portal'); ?></label>
                             <input type="date" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-date" 
-                                   x-model="<?php echo $form_model; ?>.baptism_date" 
-                                   :disabled="loading">
+                                   name="baptism_date">
                         </div>
                         
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-parish"><?php _e('Parish', 'parish-portal'); ?></label>
                             <input type="text" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-parish" 
-                                   x-model="<?php echo $form_model; ?>.baptism_parish" 
-                                   :disabled="loading">
+                                   name="baptism_parish" 
+                                   placeholder="Parish Name">
                         </div>
                     </div>
                     
@@ -1125,21 +918,8 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <!-- Only show upload section when member has an ID (not when adding new member) -->
-                        <div x-show="<?php echo $form_model; ?>.id">
-                            <small class="parish-portal-help-text">
-                                <?php _e('Upload a Baptism certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                            </small>
-                            <input type="file" 
-                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-baptism-certificate" 
-                                   class="parish-portal-certificate-upload" 
-                                   accept=".pdf,.jpg,.jpeg,.png"
-                                   :disabled="loading"
-                                   @change="handleCertificateUpload('baptism', $event)">
-                        </div>
-                        
-                        <!-- Show message when adding new member (no ID available) -->
-                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                        <!-- Certificate uploads are only available after member is created -->
+                        <div class="parish-portal-help-text">
                             <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
                         </div>
                     </div>
@@ -1151,28 +931,26 @@ class Parish_Portal {
                 <div class="parish-portal-field">
                     <label class="parish-portal-checkbox-label">
                         <input type="checkbox" 
-                               x-model="<?php echo $form_model; ?>.first_communion" 
-                               :disabled="loading">
+                               name="first_communion">
                         <?php _e('First Communion', 'parish-portal'); ?>
                     </label>
                 </div>
                 
-                <div x-show="<?php echo $form_model; ?>.first_communion" class="parish-portal-sacrament-details">
+                <div class="parish-portal-sacrament-details" id="first-communion-details" style="display: none;">
                     <div class="parish-portal-field-row">
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-date"><?php _e('Date', 'parish-portal'); ?></label>
                             <input type="date" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-date" 
-                                   x-model="<?php echo $form_model; ?>.first_communion_date" 
-                                   :disabled="loading">
+                                   name="first_communion_date">
                         </div>
                         
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-parish"><?php _e('Parish', 'parish-portal'); ?></label>
                             <input type="text" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-parish" 
-                                   x-model="<?php echo $form_model; ?>.first_communion_parish" 
-                                   :disabled="loading">
+                                   name="first_communion_parish" 
+                                   placeholder="Parish Name">
                         </div>
                     </div>
                     
@@ -1206,21 +984,8 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <!-- Only show upload section when member has an ID (not when adding new member) -->
-                        <div x-show="<?php echo $form_model; ?>.id">
-                            <small class="parish-portal-help-text">
-                                <?php _e('Upload a First Communion certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                            </small>
-                            <input type="file" 
-                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-first-communion-certificate" 
-                                   class="parish-portal-certificate-upload" 
-                                   accept=".pdf,.jpg,.jpeg,.png"
-                                   :disabled="loading"
-                                   @change="handleCertificateUpload('first_communion', $event)">
-                        </div>
-                        
-                        <!-- Show message when adding new member (no ID available) -->
-                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                        <!-- Certificate uploads are only available after member is created -->
+                        <div class="parish-portal-help-text">
                             <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
                         </div>
                     </div>
@@ -1232,28 +997,26 @@ class Parish_Portal {
                 <div class="parish-portal-field">
                     <label class="parish-portal-checkbox-label">
                         <input type="checkbox" 
-                               x-model="<?php echo $form_model; ?>.confirmed" 
-                               :disabled="loading">
-                        <?php _e('Confirmed', 'parish-portal'); ?>
+                               name="confirmed">
+                        <?php _e('Confirmation', 'parish-portal'); ?>
                     </label>
                 </div>
                 
-                <div x-show="<?php echo $form_model; ?>.confirmed" class="parish-portal-sacrament-details">
+                <div class="parish-portal-sacrament-details" id="confirmation-details" style="display: none;">
                     <div class="parish-portal-field-row">
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-date"><?php _e('Date', 'parish-portal'); ?></label>
                             <input type="date" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-date" 
-                                   x-model="<?php echo $form_model; ?>.confirmation_date" 
-                                   :disabled="loading">
+                                   name="confirmation_date">
                         </div>
                         
                         <div class="parish-portal-field parish-portal-field-half">
                             <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-parish"><?php _e('Parish', 'parish-portal'); ?></label>
                             <input type="text" 
                                    id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-parish" 
-                                   x-model="<?php echo $form_model; ?>.confirmation_parish" 
-                                   :disabled="loading">
+                                   name="confirmation_parish" 
+                                   placeholder="Parish Name">
                         </div>
                     </div>
                     
@@ -1287,21 +1050,74 @@ class Parish_Portal {
                         </div>
                         <?php endif; ?>
                         
-                        <!-- Only show upload section when member has an ID (not when adding new member) -->
-                        <div x-show="<?php echo $form_model; ?>.id">
-                            <small class="parish-portal-help-text">
-                                <?php _e('Upload a Confirmation certificate (PDF, JPG, JPEG, PNG)', 'parish-portal'); ?>
-                            </small>
-                            <input type="file" 
-                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirmation-certificate" 
-                                   class="parish-portal-certificate-upload" 
-                                   accept=".pdf,.jpg,.jpeg,.png"
-                                   :disabled="loading"
-                                   @change="handleCertificateUpload('confirmation', $event)">
+                        <!-- Certificate uploads are only available after member is created -->
+                        <div class="parish-portal-help-text">
+                            <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Marriage -->
+            <div class="parish-portal-sacrament-group">
+                <div class="parish-portal-field">
+                    <label class="parish-portal-checkbox-label">
+                        <input type="checkbox" 
+                               name="married">
+                        <?php _e('Marriage', 'parish-portal'); ?>
+                    </label>
+                </div>
+                
+                <div class="parish-portal-sacrament-details" id="marriage-details" style="display: none;">
+                    <div class="parish-portal-field-row">
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-marriage-date"><?php _e('Date', 'parish-portal'); ?></label>
+                            <input type="date" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-marriage-date" 
+                                   name="marriage_date">
                         </div>
                         
-                        <!-- Show message when adding new member (no ID available) -->
-                        <div x-show="!<?php echo $form_model; ?>.id" class="parish-portal-help-text">
+                        <div class="parish-portal-field parish-portal-field-half">
+                            <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-marriage-parish"><?php _e('Parish', 'parish-portal'); ?></label>
+                            <input type="text" 
+                                   id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-marriage-parish" 
+                                   name="marriage_parish" 
+                                   placeholder="Parish Name">
+                        </div>
+                    </div>
+                    
+                    <div class="parish-portal-field certificate-upload-section">
+                        <label for="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-marriage-certificate">
+                            <?php _e('Certificate', 'parish-portal'); ?>
+                        </label>
+                        
+                        <?php if (!$is_registration): // Only show download/remove for existing members ?>
+                        <div x-show="<?php echo $form_model; ?>.marriage_certificate_exists" class="parish-portal-current-certificate">
+                            <p class="certificate-status">
+                                <?php _e('Current Certificate:', 'parish-portal'); ?>
+                                <span x-text="<?php echo $form_model; ?>.marriage_certificate_filename || '<?php _e('Certificate', 'parish-portal'); ?>'"></span>
+                            </p>
+                            <div class="certificate-actions">
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-download"
+                                        @click="downloadCertificate('marriage')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-download"></span>
+                                    <?php _e('Download', 'parish-portal'); ?>
+                                </button>
+                                <button type="button" 
+                                        class="parish-portal-cert-btn parish-portal-cert-remove"
+                                        @click="removeCertificate('marriage')"
+                                        :disabled="loading">
+                                    <span class="dashicons dashicons-trash"></span>
+                                    <?php _e('Remove', 'parish-portal'); ?>
+                                </button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <!-- Certificate uploads are only available after member is created -->
+                        <div class="parish-portal-help-text">
                             <em><?php _e('Certificate uploads will be available after saving the member.', 'parish-portal'); ?></em>
                         </div>
                     </div>
@@ -1320,17 +1136,14 @@ class Parish_Portal {
                     <?php _e('Password', 'parish-portal'); ?> <span class="required">*</span>
                 </label>
                 <div class="parish-portal-password-wrapper">
-                    <input :type="getPasswordFieldType('registerPassword')" 
+                    <input type="password" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-password" 
-                           x-model="<?php echo $form_model; ?>.password" 
-                           required 
-                           :disabled="loading">
+                           name="password"
+                           required>
                     <button type="button" 
-                            class="parish-portal-password-toggle" 
-                            @click="togglePasswordVisibility('registerPassword')"
-                            :disabled="loading"
-                            :title="passwordVisibility.registerPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
-                        <span class="dashicons" :class="getPasswordToggleIcon('registerPassword')"></span>
+                            class="parish-portal-password-toggle"
+                            title="<?php _e('Show password', 'parish-portal'); ?>">
+                        <span class="dashicons dashicons-hidden"></span>
                     </button>
                 </div>
             </div>
@@ -1340,17 +1153,14 @@ class Parish_Portal {
                     <?php _e('Confirm Password', 'parish-portal'); ?> <span class="required">*</span>
                 </label>
                 <div class="parish-portal-password-wrapper">
-                    <input :type="getPasswordFieldType('registerConfirmPassword')" 
+                    <input type="password" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-confirm-password" 
-                           x-model="<?php echo $form_model; ?>.confirm_password" 
-                           required 
-                           :disabled="loading">
+                           name="confirm_password"
+                           required>
                     <button type="button" 
-                            class="parish-portal-password-toggle" 
-                            @click="togglePasswordVisibility('registerConfirmPassword')"
-                            :disabled="loading"
-                            :title="passwordVisibility.registerConfirmPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
-                        <span class="dashicons" :class="getPasswordToggleIcon('registerConfirmPassword')"></span>
+                            class="parish-portal-password-toggle"
+                            title="<?php _e('Show password', 'parish-portal'); ?>">
+                        <span class="dashicons dashicons-hidden"></span>
                     </button>
                 </div>
             </div>
@@ -1359,9 +1169,8 @@ class Parish_Portal {
                 <label class="parish-portal-checkbox-label">
                     <input type="checkbox" 
                            id="<?php echo esc_attr($unique_id); ?>-<?php echo $form_type; ?>-terms" 
-                           x-model="<?php echo $form_model; ?>.terms_accepted" 
-                           required 
-                           :disabled="loading">
+                           name="terms_accepted"
+                           required>
                     <?php _e('I accept the terms and conditions', 'parish-portal'); ?> <span class="required">*</span>
                 </label>
             </div>
@@ -1385,23 +1194,20 @@ class Parish_Portal {
             </div>
         </div>
         
-        <form class="parish-portal-form" @submit.prevent="submitForgotPassword()">
+        <form id="parish-portal-forgot-password-form" class="parish-portal-form">
             <div class="parish-portal-field">
                 <label for="<?php echo esc_attr($unique_id); ?>-forgot-email"><?php _e('Email Address', 'parish-portal'); ?></label>
                 <input type="email" 
                        id="<?php echo esc_attr($unique_id); ?>-forgot-email" 
-                       x-model="forms.forgotPassword.email" 
-                       required 
-                       :disabled="loading">
+                       name="email"
+                       required>
                 <p class="description"><?php _e('Enter your email address and we\'ll send you a password reset link.', 'parish-portal'); ?></p>
             </div>
             <div class="parish-portal-actions">
-                <button type="submit" 
-                        class="parish-portal-submit" 
-                        :disabled="loading">
-                    <span x-show="!loading"><?php _e('Send Reset Link', 'parish-portal'); ?></span>
-                    <span x-show="loading" class="parish-portal-spinner"></span>
-                    <span x-show="loading"><?php _e('Sending...', 'parish-portal'); ?></span>
+                <button type="submit" class="parish-portal-submit">
+                    <span class="parish-portal-button-text"><?php _e('Send Reset Link', 'parish-portal'); ?></span>
+                    <span class="parish-portal-spinner" style="display: none;"></span>
+                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Sending...', 'parish-portal'); ?></span>
                 </button>
             </div>
         </form>
@@ -1415,9 +1221,9 @@ class Parish_Portal {
      */
     private function render_reset_password_form($unique_id) {
         ?>
-        <form class="parish-portal-form" @submit.prevent="submitResetPassword()">
+        <form id="parish-portal-reset-password-form" class="parish-portal-form">
             <!-- Hidden email field -->
-            <input type="hidden" x-model="forms.resetPassword.email">
+            <input type="hidden" name="email">
             
             <div class="parish-portal-info-box parish-portal-info-info">
                 <p><?php _e('Please enter your new password below. This password will replace your current password.', 'parish-portal'); ?></p>
@@ -1428,17 +1234,14 @@ class Parish_Portal {
                     <?php _e('New Password', 'parish-portal'); ?> <span class="required">*</span>
                 </label>
                 <div class="parish-portal-password-wrapper">
-                    <input :type="getPasswordFieldType('resetNewPassword')" 
+                    <input type="password" 
                            id="<?php echo esc_attr($unique_id); ?>-reset-password" 
-                           x-model="forms.resetPassword.password" 
-                           required 
-                           :disabled="loading">
+                           name="password"
+                           required>
                     <button type="button" 
-                            class="parish-portal-password-toggle" 
-                            @click="togglePasswordVisibility('resetNewPassword')"
-                            :disabled="loading"
-                            :title="passwordVisibility.resetNewPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
-                        <span class="dashicons" :class="getPasswordToggleIcon('resetNewPassword')"></span>
+                            class="parish-portal-password-toggle"
+                            title="<?php _e('Show password', 'parish-portal'); ?>">
+                        <span class="dashicons dashicons-hidden"></span>
                     </button>
                 </div>
             </div>
@@ -1448,34 +1251,26 @@ class Parish_Portal {
                     <?php _e('Confirm New Password', 'parish-portal'); ?> <span class="required">*</span>
                 </label>
                 <div class="parish-portal-password-wrapper">
-                    <input :type="getPasswordFieldType('resetConfirmPassword')" 
+                    <input type="password" 
                            id="<?php echo esc_attr($unique_id); ?>-reset-password-confirm" 
-                           x-model="forms.resetPassword.password_confirmation" 
-                           required 
-                           :disabled="loading">
+                           name="password_confirmation"
+                           required>
                     <button type="button" 
-                            class="parish-portal-password-toggle" 
-                            @click="togglePasswordVisibility('resetConfirmPassword')"
-                            :disabled="loading"
-                            :title="passwordVisibility.resetConfirmPassword ? '<?php _e('Hide password', 'parish-portal'); ?>' : '<?php _e('Show password', 'parish-portal'); ?>'">
-                        <span class="dashicons" :class="getPasswordToggleIcon('resetConfirmPassword')"></span>
+                            class="parish-portal-password-toggle"
+                            title="<?php _e('Show password', 'parish-portal'); ?>">
+                        <span class="dashicons dashicons-hidden"></span>
                     </button>
                 </div>
             </div>
             
             <div class="parish-portal-actions">
-                <button type="submit" 
-                        class="parish-portal-submit" 
-                        :disabled="loading">
-                    <span x-show="!loading"><?php _e('Reset Password', 'parish-portal'); ?></span>
-                    <span x-show="loading" class="parish-portal-spinner"></span>
-                    <span x-show="loading"><?php _e('Resetting...', 'parish-portal'); ?></span>
+                <button type="submit" class="parish-portal-submit">
+                    <span class="parish-portal-button-text"><?php _e('Reset Password', 'parish-portal'); ?></span>
+                    <span class="parish-portal-spinner" style="display: none;"></span>
+                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Resetting...', 'parish-portal'); ?></span>
                 </button>
                 
-                <button type="button" 
-                        class="parish-portal-submit parish-portal-secondary" 
-                        @click="cancelReset()"
-                        :disabled="loading">
+                <button type="button" class="parish-portal-submit parish-portal-secondary parish-portal-cancel-reset">
                     <?php _e('Cancel', 'parish-portal'); ?>
                 </button>
             </div>
@@ -1491,19 +1286,19 @@ class Parish_Portal {
     private function render_dashboard_content($unique_id) {
         ?>
         <div class="parish-portal-dashboard">
-            <div x-show="dashboard.loading" class="parish-portal-loading">
+            <div class="parish-portal-loading" style="display: none;">
                 <p><?php _e('Loading dashboard...', 'parish-portal'); ?></p>
             </div>
             
             <!-- Dashboard Content Areas (navigation is now in main nav) -->
-            <div x-show="!dashboard.loading" class="parish-portal-dashboard-content">
+            <div class="parish-portal-dashboard-content">
                 <!-- Members View -->
-                <div x-show="dashboardTab === 'members'" class="parish-portal-dashboard-section">
+                <div class="parish-portal-dashboard-section" data-section="members">
                     <?php $this->render_members_view($unique_id); ?>
                 </div>
                 
                 <!-- Household View -->
-                <div x-show="dashboardTab === 'household'" class="parish-portal-dashboard-section">
+                <div class="parish-portal-dashboard-section" data-section="household" style="display: none;">
                     <?php $this->render_household_view($unique_id); ?>
                 </div>
             </div>
@@ -1522,55 +1317,23 @@ class Parish_Portal {
             <h3><?php _e('Household Members', 'parish-portal'); ?></h3>
             
             <!-- Add Member Form (shown when showMemberForm is true) -->
-            <div x-show="showMemberForm" class="parish-portal-member-form-container">
+            <div class="parish-portal-member-form-container" style="display: none;">
                 <?php $this->render_add_member_form($unique_id); ?>
             </div>
             
             <!-- Members List (hidden when form is showing) -->
-            <div x-show="!showMemberForm">
-                <div x-show="dashboard.members.length === 0">
-                    <p><?php _e('No members found in your household.', 'parish-portal'); ?></p>
+            <div class="parish-portal-members-list">
+                <div class="parish-portal-members-actions" style="margin-bottom: 20px;">
                     <button type="button" 
-                            class="parish-portal-submit parish-portal-secondary"
-                            @click="showAddMemberForm()">
+                            class="parish-portal-submit parish-portal-secondary parish-portal-add-member-btn">
+                        <span class="dashicons dashicons-plus-alt"></span>
                         <?php _e('Add New Member', 'parish-portal'); ?>
                     </button>
                 </div>
-            
-                <div x-show="dashboard.members && dashboard.members.length">
-                    <table class="parish-portal-members-table">
-                        <thead>
-                            <tr>
-                                <th><?php _e('Name', 'parish-portal'); ?></th>
-                                <th><?php _e('Actions', 'parish-portal'); ?></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <template x-for="member in dashboard.members" :key="member.id">
-                                <tr>
-                                    <td>
-                                        <span x-text="member.first_name + ' ' + member.last_name"></span>
-                                    </td>
-                                    <td>
-                                        <button type="button" 
-                                                class="parish-portal-edit-btn"
-                                                @click="editMember(member)">
-                                            <span class="dashicons dashicons-edit"></span>
-                                            <?php _e('Edit', 'parish-portal'); ?>
-                                        </button>
-                                    </td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
-                    
-                    <div class="parish-portal-members-actions">
-                        <button type="button" 
-                                class="parish-portal-submit parish-portal-secondary"
-                                @click="showAddMemberForm()">
-                            <?php _e('Add New Member', 'parish-portal'); ?>
-                        </button>
-                    </div>
+                
+                <!-- Member table will be populated by MemberTable component -->
+                <div id="parish-portal-members-table-container" class="parish-portal-members-table-wrapper">
+                    <!-- Table content managed by JavaScript MemberTable component -->
                 </div>
             </div>
         </div>
@@ -1587,48 +1350,42 @@ class Parish_Portal {
         <div class="parish-portal-household-view">
             <h3><?php _e('Household Information', 'parish-portal'); ?></h3>
             
-            <form class="parish-portal-form" @submit.prevent="updateHousehold()">
+            <form id="parish-portal-household-form" class="parish-portal-form">
                 <div class="parish-portal-field">
-                    <label for="<?php echo esc_attr($unique_id); ?>-household-name"><?php _e('Household Name', 'parish-portal'); ?></label>
+                    <label for="parish-portal-household-name"><?php _e('Household Name', 'parish-portal'); ?></label>
                     <input type="text" 
-                           id="<?php echo esc_attr($unique_id); ?>-household-name" 
-                           x-model="householdForm.name" 
-                           required 
-                           :disabled="loading">
+                           id="parish-portal-household-name" 
+                           name="name"
+                           required>
                 </div>
                 
                 <div class="parish-portal-field">
-                    <label for="<?php echo esc_attr($unique_id); ?>-household-email"><?php _e('Email Address', 'parish-portal'); ?></label>
+                    <label for="parish-portal-household-email"><?php _e('Email Address', 'parish-portal'); ?></label>
                     <input type="email" 
-                           id="<?php echo esc_attr($unique_id); ?>-household-email" 
-                           x-model="householdForm.email" 
-                           required 
-                           :disabled="loading">
+                           id="parish-portal-household-email" 
+                           name="email"
+                           required>
                 </div>
                 
                 <div class="parish-portal-field">
-                    <label for="<?php echo esc_attr($unique_id); ?>-household-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
+                    <label for="parish-portal-household-mobile"><?php _e('Mobile Number', 'parish-portal'); ?></label>
                     <input type="tel" 
-                           id="<?php echo esc_attr($unique_id); ?>-household-mobile" 
-                           x-model="householdForm.mobile" 
-                           :disabled="loading">
+                           id="parish-portal-household-mobile" 
+                           name="mobile">
                 </div>
                 
                 <div class="parish-portal-field">
-                    <label for="<?php echo esc_attr($unique_id); ?>-household-address"><?php _e('Address', 'parish-portal'); ?></label>
-                    <textarea id="<?php echo esc_attr($unique_id); ?>-household-address" 
-                              x-model="householdForm.address" 
-                              :disabled="loading"
+                    <label for="parish-portal-household-address"><?php _e('Address', 'parish-portal'); ?></label>
+                    <textarea id="parish-portal-household-address" 
+                              name="address"
                               rows="3"></textarea>
                 </div>
                 
                 <div class="parish-portal-actions">
-                    <button type="submit" 
-                            class="parish-portal-submit" 
-                            :disabled="loading">
-                        <span x-show="!loading"><?php _e('Update Household', 'parish-portal'); ?></span>
-                        <span x-show="loading" class="parish-portal-spinner"></span>
-                        <span x-show="loading"><?php _e('Updating...', 'parish-portal'); ?></span>
+                    <button type="submit" class="parish-portal-submit">
+                        <span class="parish-portal-button-text"><?php _e('Update Household', 'parish-portal'); ?></span>
+                        <span class="parish-portal-spinner" style="display: none;"></span>
+                        <span class="parish-portal-loading-text" style="display: none;"><?php _e('Updating...', 'parish-portal'); ?></span>
                     </button>
                 </div>
             </form>
@@ -1645,39 +1402,27 @@ class Parish_Portal {
         ?>
         <div class="parish-portal-member-form">
             <div class="parish-portal-form-header">
-                <h4 x-text="editingMember ? '<?php _e('Edit Member', 'parish-portal'); ?>' : '<?php _e('Add New Member', 'parish-portal'); ?>'">
-                    <?php _e('Add New Member', 'parish-portal'); ?>
-                </h4>
+                <h4 id="parish-portal-member-form-title"><?php _e('Add New Member', 'parish-portal'); ?></h4>
                 <button type="button" 
-                        class="parish-portal-close-btn" 
-                        @click="hideMemberForm()">
+                        class="parish-portal-close-btn parish-portal-cancel-member-btn">
                     <span class="dashicons dashicons-no-alt"></span>
                 </button>
             </div>
             
-            <form class="parish-portal-form" @submit.prevent="submitMemberForm()">
+            <form id="parish-portal-member-form" class="parish-portal-form">
                 <?php 
-                // Use reusable member form without household fields and without authentication
-                $this->render_member_form($unique_id, 'member', 'memberForm', false, false); 
+                // Use new member form component without household fields and without authentication
+                Parish_Portal_Member_Form::render($unique_id, 'member', 'parish-portal-member-form', false, false); 
                 ?>
                 
                 <div class="parish-portal-actions">
-                    <button type="submit" 
-                            class="parish-portal-submit" 
-                            :disabled="loading">
-                        <span x-show="!loading" x-text="editingMember ? '<?php _e('Update Member', 'parish-portal'); ?>' : '<?php _e('Add Member', 'parish-portal'); ?>'">
-                            <?php _e('Add Member', 'parish-portal'); ?>
-                        </span>
-                        <span x-show="loading" class="parish-portal-spinner"></span>
-                        <span x-show="loading" x-text="editingMember ? '<?php _e('Updating...', 'parish-portal'); ?>' : '<?php _e('Adding...', 'parish-portal'); ?>'">
-                            <?php _e('Adding...', 'parish-portal'); ?>
-                        </span>
+                    <button type="submit" class="parish-portal-submit">
+                        <span class="parish-portal-button-text" id="parish-portal-member-submit-text"><?php _e('Add Member', 'parish-portal'); ?></span>
+                        <span class="parish-portal-spinner" style="display: none;"></span>
+                        <span class="parish-portal-loading-text" style="display: none;" id="parish-portal-member-loading-text"><?php _e('Adding...', 'parish-portal'); ?></span>
                     </button>
                     
-                    <button type="button" 
-                            class="parish-portal-submit parish-portal-secondary" 
-                            @click="hideMemberForm()"
-                            :disabled="loading">
+                    <button type="button" class="parish-portal-submit parish-portal-secondary parish-portal-cancel-member-btn">
                         <?php _e('Cancel', 'parish-portal'); ?>
                     </button>
                 </div>

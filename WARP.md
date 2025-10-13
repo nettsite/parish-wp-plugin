@@ -22,7 +22,9 @@ The WordPress REST API or admin-ajax routes are not used at all.
   - `class-parish-portal.php` - Main plugin class with shortcode and admin functionality
   - `class-parish-portal-ajax.php` - AJAX handlers for API configuration
 - **Assets Directory**: `assets/` - Frontend assets
-  - `js/parish-portal.js` - Main Alpine.js component with synchronous API calls
+  - `js/parish-portal.js` - Main jQuery-based component with synchronous API calls
+  - `js/components/member-table.js` - Dedicated MemberTable component for member display
+  - `js/components/member-form.js` - Dedicated MemberForm component for member editing
   - `css/parish-portal.css` - Plugin styles
 
 ### Key Constants
@@ -37,16 +39,17 @@ The plugin is fully functional with complete implementation:
 - Main plugin class (`Parish_Portal`) implemented with singleton pattern
 - Admin settings page for API URL configuration under Settings > Parish Portal
 - WordPress Settings API integration with proper sanitization
-- Frontend shortcode `[parish-portal]` with Alpine.js-powered interface
+- Frontend shortcode `[parish-portal]` with jQuery-powered interface
 - Complete authentication flow (login, register, forgot password, logout)
 - Dashboard with household management and member display
 - Synchronous XMLHttpRequest-based API communication
-- Reactive Alpine.js state management without async/await complexity
+- Component-based jQuery architecture with dedicated MemberTable and MemberForm components
+- Enhanced member management with proper form population and state management
 
 ## Development Commands
 
 ### WordPress Development
-Since this is a WordPress plugin, development requires a WordPress environment. This plugin has no build system - it uses direct Alpine.js and CSS files.
+Since this is a WordPress plugin, development requires a WordPress environment. This plugin has no build system - it uses direct jQuery components and CSS files.
 
 ```bash
 # View plugin files and structure
@@ -62,6 +65,8 @@ php -l includes/class-parish-portal-ajax.php
 
 # Check JavaScript syntax (if Node.js available)
 node -c assets/js/parish-portal.js
+node -c assets/js/components/member-table.js
+node -c assets/js/components/member-form.js
 ```
 
 ### Plugin Management
@@ -89,11 +94,15 @@ wp plugin activate parish-portal
 # Visit: /wp-admin/options-general.php?page=parish-portal-settings
 
 # Browser console testing (use in browser developer tools)
-# Test Alpine.js component
-window.parishPortalComponent.debugState()
+# Test jQuery component
+window.ParishPortal.state
+
+# Test component instances
+window.ParishPortal.memberTable
+window.ParishPortal.memberForm
 
 # Test emergency logout
-window.parishPortalLogout()
+window.ParishPortal.logout()
 
 # Validate shortcode output
 # Add [parish-portal] to any WordPress page/post and test functionality
@@ -111,7 +120,7 @@ The plugin now includes:
 - Visual status indicator for API configuration
 
 ### API Integration
-The plugin role is purely front-end. It connects to the Laravel parish office API using synchronous XMLHttpRequest calls (no async/await). All API calls use callback patterns for simplicity and better browser compatibility.
+The plugin role is purely front-end. It connects to the Laravel parish office API using synchronous XMLHttpRequest calls (no async/await). All API calls use callback patterns for simplicity and better browser compatibility. The jQuery-based architecture provides better component separation and more predictable state management.
 
 #### API Response Formats
 The Laravel API returns data in specific formats that must be handled correctly:
@@ -176,11 +185,27 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
 ### Frontend JavaScript Implementation
 **Key Implementation Details:**
-- Uses Alpine.js for reactivity with synchronous callback patterns
+- Uses jQuery for DOM manipulation and event handling with synchronous callback patterns
 - No async/await - all API calls use XMLHttpRequest with callbacks
-- Reactive login state: `loggedIn` property triggers UI updates
-- Token management: Check token existence vs reactive state separately
-- Force reactivity: `forceUpdate()` method increments counter to trigger Alpine.js updates
+- Component-based architecture with dedicated MemberTable and MemberForm classes
+- State management: `window.ParishPortal.state` object maintains application state
+- Token management: localStorage-based authentication with proper cleanup
+- UI updates: Manual DOM manipulation with proper state synchronization
+
+**Component Architecture:**
+- `MemberTable`: Handles member list display, edit button events, and table updates
+  - Shows simplified table with member name and edit button
+  - Edit buttons styled to match WordPress admin buttons
+  - Handles member data updates via `updateMember()` and `addMember()` methods
+- `MemberForm`: Manages member form population, validation, and sacrament detail visibility
+  - Automatically populates form fields when editing members
+  - Handles sacrament detail visibility (shows/hides date and parish fields)
+  - Dynamic form title and button text based on add/edit mode
+  - Proper form validation and data collection
+- Main `ParishPortal`: Orchestrates components and handles API communication
+  - Initializes component instances in `initializeComponents()`
+  - Manages component interaction and state synchronization
+  - Handles API communication with proper error handling
 
 **Critical API Response Handling:**
 ```javascript
@@ -198,9 +223,16 @@ const token = response.data?.token || response.token || response.data?.access_to
 
 #### Login/Logout Problems
 1. **Login shows "no token received"**: Check console logs for actual API response structure
-2. **Dashboard doesn't appear after login**: Verify `loggedIn` state is set to `true` and `forceUpdate()` is called
+2. **Dashboard doesn't appear after login**: Verify `loggedIn` state is set to `true` and `updateUI()` is called
 3. **Logout doesn't hide dashboard**: Check that `loggedIn` is set to `false` immediately
 4. **401 on logout**: Ensure logout API call happens BEFORE token removal
+
+#### Member Management Issues
+1. **Member table not displaying**: Check if `MemberTable` component initialized properly via `window.ParishPortal.memberTable`
+2. **Edit button not working**: Verify component event handlers are bound and member data is available
+3. **Form not populating on edit**: Check `MemberForm.setMemberData()` method and form field IDs
+4. **Sacrament details not showing**: Ensure sacrament checkbox change events trigger visibility toggles
+5. **Form title not updating**: Verify `updateMemberFormLabels()` is called when switching modes
 
 #### Data Loading Issues
 1. **Household form blank**: Verify response format - look for `response.household` structure
@@ -210,13 +242,25 @@ const token = response.data?.token || response.token || response.data?.access_to
 #### Debug Methods Available
 ```javascript
 // Check component state
-window.parishPortalComponent.debugState()
+window.ParishPortal.state
+
+// Check member table component
+window.ParishPortal.memberTable.getMembers()
+
+// Check member form component
+window.ParishPortal.memberForm.getMemberData()
 
 // Force UI refresh
-window.parishPortalComponent.refreshComponent()
+window.ParishPortal.updateUI()
 
-// Emergency logout with DOM manipulation
-window.parishPortalComponent.emergencyLogout()
+// Emergency logout
+window.ParishPortal.logout()
+
+// Check dashboard loading state
+window.ParishPortal.state.dashboard.loading
+
+// Manually populate members table
+window.ParishPortal.populateMembersTable()
 ```
 
 ### Security Considerations
@@ -238,8 +282,18 @@ This plugin is fully implemented and functional with:
 - Complete plugin architecture with proper WordPress integration
 - Functional admin interface for API configuration
 - Working frontend shortcode with authentication and dashboard
+- Component-based jQuery architecture with dedicated MemberTable and MemberForm classes
+- Enhanced member management with proper form population and dynamic UI updates
 - Synchronous JavaScript implementation without async/await complexity
 - Full integration with Laravel parish management API
 - Comprehensive error handling and debugging capabilities
+- Graceful fallbacks from component-based to legacy methods when needed
 
-**Note:** The fascination with "async coding" and "await" was deliberately removed as it adds unnecessary complexity for this use case. Traditional synchronous patterns are simpler and more reliable.
+**Recent Major Changes:**
+- Migrated from Alpine.js to jQuery-based component architecture
+- Implemented dedicated MemberTable component for enhanced member display
+- Added MemberForm component with proper form population and sacrament detail management
+- Enhanced member editing workflow with dynamic form titles and button text
+- Improved button styling and user experience consistency
+
+**Note:** The fascination with "async coding" and "await" was deliberately removed as it adds unnecessary complexity for this use case. Traditional synchronous patterns with component-based organization provide better maintainability and reliability.
