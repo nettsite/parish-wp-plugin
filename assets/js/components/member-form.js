@@ -280,21 +280,6 @@ class MemberForm {
                 }
             }, 10);
 
-            // Check parent containers for debugging purposes
-            const element = detailsElement[0];
-            let parent = element.parentElement;
-            let level = 1;
-            while (parent && level <= 6) {
-                const parentStyle = window.getComputedStyle(parent);
-
-                // Look for specific hiding CSS
-                if (parent.offsetHeight === 0 || parent.offsetWidth === 0) {
-                    console.warn(`Zero dimensions found at parent level ${level} for ${sacramentType}`);
-                }
-
-                parent = parent.parentElement;
-                level++;
-            }
 
             // Check if form container is inside a hidden tab
             const formContainer = detailsElement.closest('.parish-portal-member-form-container');
@@ -410,8 +395,11 @@ class MemberForm {
 
         const firstName = container.find('input[name="first_name"]').val() || '';
         const lastName = container.find('input[name="last_name"]').val() || '';
-        
+
         return {
+            // Member ID (for editing)
+            id: this.formData?.id || this.currentMemberId || null,
+
             // Personal Information
             first_name: firstName,
             last_name: lastName,
@@ -741,9 +729,10 @@ class MemberForm {
         }
         
         // Validate email format if provided
-        if (data.email) {
-            const emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
-            if (!emailRegex.test(data.email)) {
+        if (data.email && data.email.trim()) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            const trimmedEmail = data.email.trim();
+            if (!emailRegex.test(trimmedEmail)) {
                 this.showError('Please enter a valid email address.');
                 return false;
             }

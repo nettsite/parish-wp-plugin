@@ -171,11 +171,11 @@
                 this.loadDashboard();
             }
 
-            // Check for password reset
-            this.checkForPasswordReset();
-
-            // Initialize component instances
+            // Initialize component instances first
             this.initializeComponents();
+
+            // Then check for password reset (so components can receive token/email)
+            this.checkForPasswordReset();
 
             // Bind all event handlers
             this.bindEvents();
@@ -215,6 +215,46 @@
                 });
             } else {
                 console.warn('MemberForm component not available');
+            }
+
+            // Initialize ForgotPasswordForm component
+            if (typeof ForgotPasswordForm !== 'undefined') {
+                this.forgotPasswordForm = new ForgotPasswordForm('#parish-portal-forgot-password-form', {
+                    onSubmit: function(formData) {
+                        self.handleForgotPasswordSubmit(formData);
+                    },
+                    onCancel: function() {
+                        self.switchTab('login');
+                    }
+                });
+
+                // Listen for error/success events
+                $('#parish-portal-forgot-password-form').on('forgotPassword:error', function(e, message) {
+                    self.showMessage('error', message);
+                });
+            } else {
+                console.warn('ForgotPasswordForm component not available');
+            }
+
+            // Initialize ResetPasswordForm component
+            if (typeof ResetPasswordForm !== 'undefined') {
+                this.resetPasswordForm = new ResetPasswordForm('#parish-portal-reset-password-form', {
+                    token: this.state.resetToken || null,
+                    email: this.state.resetEmail || null,
+                    onSubmit: function(formData) {
+                        self.handleResetPasswordSubmit(formData);
+                    },
+                    onCancel: function() {
+                        self.switchTab('login');
+                    }
+                });
+
+                // Listen for error/success events
+                $('#parish-portal-reset-password-form').on('resetPassword:error', function(e, message) {
+                    self.showMessage('error', message);
+                });
+            } else {
+                console.warn('ResetPasswordForm component not available');
             }
         },
 
@@ -265,28 +305,19 @@
                 self.submitRegister();
             });
 
-            $(document).on('submit', '#parish-portal-forgot-password-form', function(e) {
-                e.preventDefault();
-                self.submitForgotPassword();
-            });
-
-            $(document).on('submit', '#parish-portal-reset-password-form', function(e) {
-                e.preventDefault();
-                self.submitResetPassword();
-            });
+            // Note: Forgot password and reset password forms are handled by their respective components
 
             $(document).on('submit', '#parish-portal-household-form', function(e) {
                 e.preventDefault();
                 self.updateHousehold();
             });
 
-            $(document).on('submit', '#parish-portal-member-form', function(e) {
-                e.preventDefault();
-                self.submitMemberForm();
-            });
+            // Note: Member form submission is handled by MemberForm component callback
+            // Do not add a direct submit handler here as it would cause duplicate submissions
 
-            // Password visibility toggles
-            $(document).on('click', '.parish-portal-password-toggle', function(e) {
+            // Password visibility toggles for login/register forms
+            // Note: ResetPasswordForm and MemberForm components handle their own toggles
+            $(document).on('click', '#parish-portal-login-form .parish-portal-password-toggle, #parish-portal-register-form .parish-portal-password-toggle', function(e) {
                 e.preventDefault();
                 var $toggle = $(this);
                 var $wrapper = $toggle.closest('.parish-portal-password-wrapper');
@@ -948,31 +979,29 @@
             });
         },
 
-        // Submit forgot password form
-        submitForgotPassword: function() {
-            // Get email from form
-            const email = $('#parish-portal-forgot-email').val() || '';
-            
-            // Validate email
-            if (!email) {
-                this.showMessage('error', 'Please enter your email address.');
-                return;
-            }
-            
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailRegex.test(email)) {
-                this.showMessage('error', 'Please enter a valid email address.');
-                return;
-            }
-            
+        // Handle forgot password form submission from component
+        handleForgotPasswordSubmit: function(formData) {
             this.state.loading = true;
             this.updateUI();
             this.clearMessage();
-            
-            this.makeApiRequest('/household/forgot-password', { email: email }, 'POST', (error, response) => {
+
+            if (this.forgotPasswordForm) {
+                this.forgotPasswordForm.setLoading(true);
+            }
+
+            const requestData = {
+                email: formData.email,
+                reset_url: window.location.origin + window.location.pathname
+            };
+
+            this.makeApiRequest('/household/forgot-password', requestData, 'POST', (error, response) => {
                 this.state.loading = false;
                 this.updateUI();
-                
+
+                if (this.forgotPasswordForm) {
+                    this.forgotPasswordForm.setLoading(false);
+                }
+
                 if (error) {
                     console.error('Forgot password failed:', error);
                     this.showMessage('error', error.message || 'Failed to send password reset email. Please try again.');
@@ -980,7 +1009,12 @@
                 }
 
                 this.showMessage('success', 'Password reset link has been sent to your email address. Please check your inbox and spam folder.');
-                
+
+                // Clear the form
+                if (this.forgotPasswordForm) {
+                    this.forgotPasswordForm.clearForm();
+                }
+
                 // Switch back to login tab after successful submission
                 setTimeout(() => {
                     this.state.activeTab = 'login';
@@ -1056,6 +1090,92 @@
                     this.state.activeTab = 'login';
                     this.updateUI();
                 }, 2000);
+            });
+        },
+
+        // Handle reset password form submission from component
+        handleResetPasswordSubmit: function(formData) {
+            this.state.loading = true;
+            this.updateUI();
+            this.clearMessage();
+
+            if (this.resetPasswordForm) {
+                this.resetPasswordForm.setLoading(true);
+            }
+
+            const resetData = {
+                token: formData.token,
+                email: formData.email,
+                password: formData.password,
+                password_confirmation: formData.password_confirmation
+            };
+
+            this.makeApiRequest('/household/reset-password', resetData, 'POST', (error, response) => {
+                if (error) {
+                    this.state.loading = false;
+                    this.updateUI();
+
+                    if (this.resetPasswordForm) {
+                        this.resetPasswordForm.setLoading(false);
+                    }
+
+                    console.error('Password reset failed:', error);
+                    this.showMessage('error', error.message || 'Failed to reset password. Please try again or request a new reset link.');
+                    return;
+                }
+
+                this.showMessage('success', 'Password has been reset successfully! Logging you in...');
+
+                // Clear the form
+                if (this.resetPasswordForm) {
+                    this.resetPasswordForm.clearForm();
+                }
+
+                // Automatically log in with the new password
+                const loginData = {
+                    email: formData.email,
+                    password: formData.password
+                };
+
+                this.makeApiRequest('/household/login', loginData, 'POST', (loginError, loginResponse) => {
+                    this.state.loading = false;
+                    this.updateUI();
+
+                    if (this.resetPasswordForm) {
+                        this.resetPasswordForm.setLoading(false);
+                    }
+
+                    if (loginError) {
+                        console.error('Auto-login failed after password reset:', loginError);
+                        // Switch to login tab so user can log in manually
+                        this.showMessage('success', 'Password has been reset successfully! Please log in with your new password.');
+                        setTimeout(() => {
+                            this.state.isResetMode = false;
+                            this.state.resetToken = null;
+                            this.state.activeTab = 'login';
+                            this.updateUI();
+                        }, 2000);
+                        return;
+                    }
+
+                    // Login successful - save token and update state
+                    const token = loginResponse.token || loginResponse.data?.token;
+                    if (token) {
+                        localStorage.setItem('parish_portal_token', token);
+                        this.state.loggedIn = true;
+                    }
+
+                    // Clear reset mode
+                    this.state.isResetMode = false;
+                    this.state.resetToken = null;
+                    this.state.activeTab = 'dashboard';
+                    this.state.dashboardTab = 'members';
+
+                    this.updateUI();
+
+                    // Load dashboard data
+                    this.loadDashboard();
+                });
             });
         },
 
@@ -1525,12 +1645,16 @@
             }
             
             // Validate email format if provided
-            if (formData.email) {
+            if (formData.email && formData.email.trim()) {
                 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                if (!emailRegex.test(formData.email)) {
+                const trimmedEmail = formData.email.trim();
+                if (!emailRegex.test(trimmedEmail)) {
+                    console.error('Email validation failed for:', formData.email, 'trimmed:', trimmedEmail);
                     this.showMessage('error', 'Please enter a valid email address.');
                     return;
                 }
+                // Use the trimmed email
+                formData.email = trimmedEmail;
             }
             
             this.state.loading = true;
@@ -1540,47 +1664,80 @@
             const isEditing = mode === 'edit' && formData.id;
             const endpoint = isEditing ? `/members/${formData.id}` : '/household/members';
             const method = isEditing ? 'PUT' : 'POST';
-            
+
             this.makeApiRequest(endpoint, formData, method, (error, response) => {
                 this.state.loading = false;
                 this.updateUI();
-                
+
                 if (error) {
                     console.error('Member form submission failed:', error);
                     this.showMessage('error', error.message || `Failed to ${isEditing ? 'update' : 'create'} member. Please try again.`);
                     return;
                 }
-                
-                console.log('Member form submission successful:', response);
-                
+
                 const memberData = response.member || response.data || response;
-                
+
                 if (isEditing) {
-                    // Update existing member in the list and MemberTable component
+                    // Update existing member in the list
                     const memberIndex = this.state.dashboard.members.findIndex(m => m.id == formData.id);
                     if (memberIndex !== -1) {
                         this.state.dashboard.members[memberIndex] = memberData;
                     }
-                    
-                    if (this.memberTable) {
-                        this.memberTable.updateMember(memberData);
-                    }
-                    
-                    this.showMessage('success', `${memberData.first_name} ${memberData.last_name} has been updated successfully!`);
                 } else {
-                    // Add new member to the list and MemberTable component
+                    // Add new member to the list
                     this.state.dashboard.members.push(memberData);
-                    
-                    if (this.memberTable) {
-                        this.memberTable.addMember(memberData);
-                    }
-                    
-                    this.showMessage('success', `${memberData.first_name} ${memberData.last_name} has been added successfully!`);
                 }
-                
-                // Refresh the members table (fallback for legacy mode) and hide the form
-                this.populateMembersTable();
-                this.hideMemberForm();
+
+                // Check if there are certificates to upload
+                if (this.memberForm && typeof this.memberForm.uploadCertificates === 'function') {
+                    // Check if there are any certificate files selected
+                    const formDataWithFiles = this.memberForm.collectFormDataWithFiles();
+
+                    if (formDataWithFiles.hasFiles) {
+                        // Upload certificates
+                        this.memberForm.uploadCertificates(memberData.id, (uploadError, uploadResult) => {
+                            if (uploadError) {
+                                console.error('Certificate upload failed:', uploadError);
+                                this.showMessage('warning', `${memberData.first_name} ${memberData.last_name} was saved successfully, but some certificate uploads failed: ${uploadError.message}`);
+                            } else {
+                                this.showMessage('success', `${memberData.first_name} ${memberData.last_name} and ${uploadResult.successful} certificate(s) were saved successfully!`);
+                            }
+
+                            // Update the table with the latest state
+                            if (this.memberTable) {
+                                this.memberTable.setMembers(this.state.dashboard.members);
+                            } else {
+                                this.populateMembersTableLegacy();
+                            }
+
+                            this.hideMemberForm();
+                        });
+                    } else {
+                        // No certificates to upload
+                        this.showMessage('success', `${memberData.first_name} ${memberData.last_name} has been ${isEditing ? 'updated' : 'added'} successfully!`);
+
+                        // Update the table with the latest state
+                        if (this.memberTable) {
+                            this.memberTable.setMembers(this.state.dashboard.members);
+                        } else {
+                            this.populateMembersTableLegacy();
+                        }
+
+                        this.hideMemberForm();
+                    }
+                } else {
+                    // No certificate upload functionality available
+                    this.showMessage('success', `${memberData.first_name} ${memberData.last_name} has been ${isEditing ? 'updated' : 'added'} successfully!`);
+
+                    // Update the table with the latest state
+                    if (this.memberTable) {
+                        this.memberTable.setMembers(this.state.dashboard.members);
+                    } else {
+                        this.populateMembersTableLegacy();
+                    }
+
+                    this.hideMemberForm();
+                }
             });
         },
         
@@ -1767,12 +1924,19 @@
         checkForPasswordReset: function() {
             const urlParams = new URLSearchParams(window.location.search);
             const token = urlParams.get('token');
+            const email = urlParams.get('email');
 
             if (token) {
                 this.state.isResetMode = true;
                 this.state.resetToken = token;
+                this.state.resetEmail = email;
                 this.state.activeTab = 'reset-password';
-                // Validate token with backend
+
+                // Update ResetPasswordForm component with token and email if it exists
+                if (this.resetPasswordForm) {
+                    this.resetPasswordForm.setToken(token);
+                    this.resetPasswordForm.setEmail(email);
+                }
             }
         },
 

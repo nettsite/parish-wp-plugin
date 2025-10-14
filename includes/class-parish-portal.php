@@ -363,7 +363,7 @@ class Parish_Portal {
                 PARISH_PORTAL_VERSION,
                 true
             );
-            
+
             wp_enqueue_script(
                 'parish-portal-member-table',
                 PARISH_PORTAL_PLUGIN_URL . 'assets/js/components/member-table.js',
@@ -371,12 +371,28 @@ class Parish_Portal {
                 PARISH_PORTAL_VERSION,
                 true
             );
-            
+
+            wp_enqueue_script(
+                'parish-portal-forgot-password-form',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/components/forgot-password-form.js',
+                array('jquery'),
+                PARISH_PORTAL_VERSION,
+                true
+            );
+
+            wp_enqueue_script(
+                'parish-portal-reset-password-form',
+                PARISH_PORTAL_PLUGIN_URL . 'assets/js/components/reset-password-form.js',
+                array('jquery'),
+                PARISH_PORTAL_VERSION,
+                true
+            );
+
             // Enqueue main Parish Portal JavaScript (jQuery-based)
             wp_enqueue_script(
                 'parish-portal-js',
                 PARISH_PORTAL_PLUGIN_URL . 'assets/js/parish-portal.js',
-                array('jquery', 'parish-portal-member-form', 'parish-portal-member-table'),
+                array('jquery', 'parish-portal-member-form', 'parish-portal-member-table', 'parish-portal-forgot-password-form', 'parish-portal-reset-password-form'),
                 PARISH_PORTAL_VERSION,
                 true
             );
@@ -596,11 +612,17 @@ class Parish_Portal {
                     </div>
                     
                     <div class="parish-portal-tab-content" data-tab="forgot-password" style="display: none;">
-                        <?php $this->render_forgot_password_form($unique_id); ?>
+                        <?php
+                        $forgot_password_form = new Parish_Portal_Forgot_Password_Form_Component($unique_id);
+                        $forgot_password_form->render();
+                        ?>
                     </div>
-                    
+
                     <div class="parish-portal-tab-content" data-tab="reset-password" style="display: none;">
-                        <?php $this->render_reset_password_form($unique_id); ?>
+                        <?php
+                        $reset_password_form = new Parish_Portal_Reset_Password_Form_Component($unique_id);
+                        $reset_password_form->render();
+                        ?>
                     </div>
                 </div>
                 
@@ -1180,103 +1202,6 @@ class Parish_Portal {
         <?php
     }
     
-    /**
-     * Render forgot password form
-     *
-     * @param string $unique_id Unique container ID
-     */
-    private function render_forgot_password_form($unique_id) {
-        ?>
-        <div class="parish-portal-forgot-password-info">
-            <div class="parish-portal-info-box parish-portal-info-warning">
-                <p><strong><?php _e('Mobile-Only Users:', 'parish-portal'); ?></strong></p>
-                <p><?php _e('If you registered using only a mobile phone number (no email address), please contact the parish office directly for password recovery assistance. We cannot send password reset links to mobile numbers at this time.', 'parish-portal'); ?></p>
-            </div>
-        </div>
-        
-        <form id="parish-portal-forgot-password-form" class="parish-portal-form">
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-forgot-email"><?php _e('Email Address', 'parish-portal'); ?></label>
-                <input type="email" 
-                       id="<?php echo esc_attr($unique_id); ?>-forgot-email" 
-                       name="email"
-                       required>
-                <p class="description"><?php _e('Enter your email address and we\'ll send you a password reset link.', 'parish-portal'); ?></p>
-            </div>
-            <div class="parish-portal-actions">
-                <button type="submit" class="parish-portal-submit">
-                    <span class="parish-portal-button-text"><?php _e('Send Reset Link', 'parish-portal'); ?></span>
-                    <span class="parish-portal-spinner" style="display: none;"></span>
-                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Sending...', 'parish-portal'); ?></span>
-                </button>
-            </div>
-        </form>
-        <?php
-    }
-    
-    /**
-     * Render reset password form
-     *
-     * @param string $unique_id Unique container ID
-     */
-    private function render_reset_password_form($unique_id) {
-        ?>
-        <form id="parish-portal-reset-password-form" class="parish-portal-form">
-            <!-- Hidden email field -->
-            <input type="hidden" name="email">
-            
-            <div class="parish-portal-info-box parish-portal-info-info">
-                <p><?php _e('Please enter your new password below. This password will replace your current password.', 'parish-portal'); ?></p>
-            </div>
-            
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-reset-password">
-                    <?php _e('New Password', 'parish-portal'); ?> <span class="required">*</span>
-                </label>
-                <div class="parish-portal-password-wrapper">
-                    <input type="password" 
-                           id="<?php echo esc_attr($unique_id); ?>-reset-password" 
-                           name="password"
-                           required>
-                    <button type="button" 
-                            class="parish-portal-password-toggle"
-                            title="<?php _e('Show password', 'parish-portal'); ?>">
-                        <span class="dashicons dashicons-hidden"></span>
-                    </button>
-                </div>
-            </div>
-            
-            <div class="parish-portal-field">
-                <label for="<?php echo esc_attr($unique_id); ?>-reset-password-confirm">
-                    <?php _e('Confirm New Password', 'parish-portal'); ?> <span class="required">*</span>
-                </label>
-                <div class="parish-portal-password-wrapper">
-                    <input type="password" 
-                           id="<?php echo esc_attr($unique_id); ?>-reset-password-confirm" 
-                           name="password_confirmation"
-                           required>
-                    <button type="button" 
-                            class="parish-portal-password-toggle"
-                            title="<?php _e('Show password', 'parish-portal'); ?>">
-                        <span class="dashicons dashicons-hidden"></span>
-                    </button>
-                </div>
-            </div>
-            
-            <div class="parish-portal-actions">
-                <button type="submit" class="parish-portal-submit">
-                    <span class="parish-portal-button-text"><?php _e('Reset Password', 'parish-portal'); ?></span>
-                    <span class="parish-portal-spinner" style="display: none;"></span>
-                    <span class="parish-portal-loading-text" style="display: none;"><?php _e('Resetting...', 'parish-portal'); ?></span>
-                </button>
-                
-                <button type="button" class="parish-portal-submit parish-portal-secondary parish-portal-cancel-reset">
-                    <?php _e('Cancel', 'parish-portal'); ?>
-                </button>
-            </div>
-        </form>
-        <?php
-    }
 
     /**
      * Render dashboard content

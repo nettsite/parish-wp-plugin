@@ -32,6 +32,8 @@ require_once PARISH_PORTAL_PLUGIN_DIR . 'includes/class-parish-portal.php';
 
 // Load component classes
 require_once PARISH_PORTAL_PLUGIN_DIR . 'includes/components/class-member-form.php';
+require_once PARISH_PORTAL_PLUGIN_DIR . 'includes/components/class-forgot-password-form.php';
+require_once PARISH_PORTAL_PLUGIN_DIR . 'includes/components/class-reset-password-form.php';
 
 // Initialize the plugin
 add_action('init', function() {
