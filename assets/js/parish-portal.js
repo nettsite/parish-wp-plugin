@@ -659,6 +659,16 @@
             clearTimeout(this.messageTimeout);
         },
 
+        // Scroll to the parish portal container
+        scrollToPortal: function() {
+            const $container = $('.parish-portal-container');
+            if ($container.length > 0) {
+                $('html, body').animate({
+                    scrollTop: $container.offset().top - 50 // 50px padding from top
+                }, 400, 'swing'); // 400ms smooth animation
+            }
+        },
+
         // Submit login form
         submitLogin: function() {
             // Get form values
@@ -1449,14 +1459,17 @@
             this.state.showMemberForm = false;
             this.state.editingMember = false;
             this.resetMemberForm();
-            
+
             // Reset MemberForm component to add mode
             if (this.memberForm) {
                 this.memberForm.options.mode = 'add';
                 this.memberForm.clearForm();
             }
-            
+
             this.updateUI();
+
+            // Scroll back to the portal container
+            this.scrollToPortal();
         },
         
         // Update member form labels and button text
